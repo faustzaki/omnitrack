@@ -39,3 +39,14 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# local config & environment files
+.env
+.env.local
+eas.json
+
+# local generator scripts
+generate-icons.js
+generateNoise.js
+migrate_tw.js
+
