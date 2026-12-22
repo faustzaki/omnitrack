@@ -43,7 +43,6 @@ yarn-error.*
 # local config & environment files
 .env
 .env.local
-eas.json
 
 # local generator scripts
 generate-icons.js
