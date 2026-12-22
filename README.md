@@ -30,10 +30,9 @@ Catatan: variabel `EXPO_PUBLIC_*` ikut tertanam di aplikasi, jadi jangan bagikan
 Aplikasi ini menggunakan teknologi modern untuk memastikan performa yang cepat dan stabil:
 
 1. Core Framework: Expo dan React Native dengan TypeScript.
-2. Desain UI: NativeWind (Tailwind CSS untuk React Native) dan StyleSheet, desain flat dengan mode terang/gelap.
+2. Desain UI: StyleSheet React Native, desain flat dengan mode terang/gelap.
 3. Database Lokal: expo-sqlite untuk penyimpanan data offline di HP.
 4. Database Cloud: Supabase (Postgres) untuk penyimpanan data utama dan sinkronisasi cloud.
 5. State Management: Zustand untuk ngatur state aplikasi secara ringan.
-6. Form & Validasi: React Hook Form dan Zod.
-7. Grafik: grafik batang sederhana untuk laporan.
-8. AI: Google Gemini untuk scan struk, saran otomatis, dan chat.
+6. Grafik: grafik batang sederhana untuk laporan.
+7. AI: Google Gemini untuk scan struk, saran otomatis, dan chat.
