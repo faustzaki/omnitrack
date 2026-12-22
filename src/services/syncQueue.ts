@@ -121,19 +121,19 @@ async function syncTable(table: SyncableTable): Promise<void> {
  * Safe to call multiple times; it's a no-op when nothing is pending.
  */
 export async function flushToSupabase(): Promise<void> {
-  try {
-    await syncTable('transactions');
-    await syncTable('grab_logs');
-    await syncTable('tasks');
-    await syncTable('saving_goals');
-    await syncTable('saving_records');
-    await syncTable('settings');
-  } catch (error: unknown) {
-    const message =
-      error instanceof Error ? error.message : 'Unknown flush error';
-    console.error(`[syncQueue] flushToSupabase failed: ${message}`);
-    // Don't rethrow — we want the app to keep running.
-    // The rows remain synced=0 and will be retried next time.
+  const tables: SyncableTable[] = [
+    'wallets', 'transactions', 'transfers', 'budgets', 'recurring',
+    'grab_logs', 'tasks', 'saving_goals', 'saving_records', 'settings',
+  ];
+  // Satu tabel gagal (mis. migrasi Supabase belum dijalankan) tidak boleh menahan yang lain.
+  // Baris yang gagal tetap synced=0 dan dicoba lagi nanti.
+  for (const table of tables) {
+    try {
+      await syncTable(table);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'Unknown flush error';
+      console.error(`[syncQueue] ${table}: ${message}`);
+    }
   }
 }
 

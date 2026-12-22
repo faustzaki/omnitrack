@@ -1,0 +1,70 @@
+import React, { useState } from 'react';
+import { Pressable, View } from 'react-native';
+import { ChevronLeft, ChevronRight } from 'lucide-react-native';
+import { Card, Empty, Progress, Row, Screen, T } from '../../src/modules/ui';
+import { useTheme } from '../../src/constants/theme';
+import { useFinance } from '../../src/services/financeData';
+import { monthKey, monthSummary, shiftMonth } from '../../src/lib/finance';
+import { MONTHS, rupiah } from '../../src/lib/format';
+
+export default function Report() {
+  const c = useTheme();
+  const { data } = useFinance();
+  const [offset, setOffset] = useState(0);
+  const month = shiftMonth(new Date(), offset);
+  const txs = data?.txs ?? [];
+  const s = monthSummary(txs, monthKey(month));
+  const cats = Object.entries(s.byCategory).sort((a, b) => b[1] - a[1]);
+  const trend = [-5, -4, -3, -2, -1, 0].map((n) => {
+    const d = shiftMonth(month, n);
+    return { label: MONTHS[d.getMonth()]!.slice(0, 3), value: monthSummary(txs, monthKey(d)).expense };
+  });
+  const max = Math.max(1, ...trend.map((t) => t.value));
+
+  return (
+    <Screen title="Laporan">
+      <Row style={{ justifyContent: 'space-between' }}>
+        <Pressable accessibilityLabel="Bulan sebelumnya" hitSlop={12} onPress={() => setOffset(offset - 1)}>
+          <ChevronLeft color={c.text} />
+        </Pressable>
+        <T bold size={16}>{MONTHS[month.getMonth()]} {month.getFullYear()}</T>
+        <Pressable accessibilityLabel="Bulan berikutnya" hitSlop={12} disabled={offset === 0} onPress={() => setOffset(offset + 1)}>
+          <ChevronRight color={offset === 0 ? c.border : c.text} />
+        </Pressable>
+      </Row>
+
+      <Card>
+        <Row style={{ justifyContent: 'space-between' }}><T muted>Pemasukan</T><T bold color={c.green}>{rupiah(s.income)}</T></Row>
+        <Row style={{ justifyContent: 'space-between' }}><T muted>Pengeluaran</T><T bold color={c.red}>{rupiah(s.expense)}</T></Row>
+        <Row style={{ justifyContent: 'space-between' }}><T muted>Selisih</T><T bold>{rupiah(s.income - s.expense)}</T></Row>
+      </Card>
+
+      <Card>
+        <T bold>Pengeluaran per kategori</T>
+        {cats.map(([name, value]) => (
+          <View key={name} style={{ gap: 6 }}>
+            <Row style={{ justifyContent: 'space-between' }}>
+              <T size={13}>{name} <T size={12} muted>{Math.round((value / s.expense) * 100)}%</T></T>
+              <T size={13}>{rupiah(value)}</T>
+            </Row>
+            <Progress ratio={value / cats[0]![1]} />
+          </View>
+        ))}
+        {cats.length === 0 && <Empty text="Belum ada pengeluaran di bulan ini." />}
+      </Card>
+
+      <Card>
+        <T bold>Pengeluaran 6 bulan</T>
+        <Row style={{ alignItems: 'flex-end', height: 150, gap: 8 }}>
+          {trend.map((t, i) => (
+            <View key={i} style={{ flex: 1, alignItems: 'center', gap: 4 }}>
+              <T size={10} muted numberOfLines={1}>{t.value ? (t.value >= 1e6 ? `${(t.value / 1e6).toFixed(1)}jt` : `${Math.round(t.value / 1e3)}rb`) : ''}</T>
+              <View style={{ width: '70%', height: Math.max(2, (t.value / max) * 110), borderRadius: 4, backgroundColor: i === 5 ? c.primary : c.border }} />
+              <T size={11} muted>{t.label}</T>
+            </View>
+          ))}
+        </Row>
+      </Card>
+    </Screen>
+  );
+}

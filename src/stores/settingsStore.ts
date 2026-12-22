@@ -6,7 +6,8 @@ interface SettingsState {
   loadingAnimation: boolean;
   userName: string;
   customLogo: string | null;
-  navbarOrder: string[];
+  themeMode: 'system' | 'light' | 'dark';
+  autoAdvice: boolean;
   dailyTarget: number;
   grabTarget: number;
   hapticEnabled: boolean;
@@ -14,7 +15,8 @@ interface SettingsState {
   setLoadingAnimation: (enabled: boolean) => void;
   setUserName: (name: string) => void;
   setCustomLogo: (logo: string | null) => void;
-  setNavbarOrder: (order: string[]) => void;
+  setThemeMode: (mode: 'system' | 'light' | 'dark') => void;
+  setAutoAdvice: (enabled: boolean) => void;
   setDailyTarget: (target: number) => void;
   setGrabTarget: (target: number) => void;
   setHapticEnabled: (enabled: boolean) => void;
@@ -52,7 +54,8 @@ export const useSettingsStore = create<SettingsState>()(
       loadingAnimation: true,
       userName: '',
       customLogo: null,
-      navbarOrder: ['Dashboard', 'Transaksi', 'AI Advisor', 'Nabung', 'Grab Log'], // default order matching BottomNav names
+      themeMode: 'system',
+      autoAdvice: true,
       dailyTarget: 100000,
       grabTarget: 150000,
       hapticEnabled: true,
@@ -60,7 +63,8 @@ export const useSettingsStore = create<SettingsState>()(
       setLoadingAnimation: (loadingAnimation) => set({ loadingAnimation }),
       setUserName: (userName) => set({ userName }),
       setCustomLogo: (customLogo) => set({ customLogo }),
-      setNavbarOrder: (navbarOrder) => set({ navbarOrder }),
+      setThemeMode: (themeMode) => set({ themeMode }),
+      setAutoAdvice: (autoAdvice) => set({ autoAdvice }),
       setDailyTarget: (dailyTarget) => set({ dailyTarget }),
       setGrabTarget: (grabTarget) => set({ grabTarget }),
       setHapticEnabled: (hapticEnabled) => set({ hapticEnabled }),

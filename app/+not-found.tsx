@@ -1,41 +1,14 @@
-import { Link, Stack } from 'expo-router';
-import { StyleSheet, Text, View } from 'react-native';
-
-import { COLORS, FONT_SIZE, SPACING } from '@src/constants/theme';
+import { Link } from 'expo-router';
+import { Screen, T } from '../src/modules/ui';
+import { useTheme } from '../src/constants/theme';
 
 export default function NotFoundScreen() {
+  const c = useTheme();
   return (
-    <>
-      <Stack.Screen options={{ title: 'Oops!' }} />
-      <View style={styles.container}>
-        <Text style={styles.title}>Screen not found</Text>
-        <Link href="/" style={styles.link}>
-          <Text style={styles.linkText}>Go to home</Text>
-        </Link>
-      </View>
-    </>
+    <Screen title="Halaman tidak ditemukan">
+      <Link href="/">
+        <T color={c.primary}>Kembali ke beranda</T>
+      </Link>
+    </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: COLORS.BG,
-    padding: SPACING.xl,
-  },
-  title: {
-    fontSize: FONT_SIZE.xl,
-    fontWeight: '600',
-    color: COLORS.TEXT_PRIMARY,
-  },
-  link: {
-    marginTop: SPACING.lg,
-    paddingVertical: SPACING.sm,
-  },
-  linkText: {
-    fontSize: FONT_SIZE.md,
-    color: COLORS.GRAY,
-  },
-});

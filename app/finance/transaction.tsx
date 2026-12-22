@@ -1,194 +1,123 @@
-import React, { useState, useCallback } from 'react';
-import { View, StyleSheet, ScrollView, KeyboardAvoidingView, Platform, Text, TouchableOpacity } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Stack, useFocusEffect } from 'expo-router';
-import { TransactionForm } from '../../src/modules/finance/TransactionForm';
-import { SegmentedControl } from '../../src/modules/shared/SegmentedControl';
-import { useThemeColors } from '../../src/constants/theme';
-import { ScreenGradient } from '../../src/modules/shared/ScreenGradient';
-import { getTransactionsByUser } from '../../src/services/localDb';
-import { Transaction } from '../../src/types';
-import { TrendingUp, TrendingDown } from 'lucide-react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator } from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import * as ImagePicker from 'expo-image-picker';
+import * as Haptics from 'expo-haptics';
+import { Camera, Image as ImageIcon } from 'lucide-react-native';
+import { Button, Card, Chips, DateField, Input, MoneyInput, Row, Screen, T, toOptions } from '../../src/modules/ui';
+import { useTheme } from '../../src/constants/theme';
+import { useFinance } from '../../src/services/financeData';
+import { insertTransaction } from '../../src/services/localDb';
+import { flushToSupabase } from '../../src/services/syncQueue';
+import { scanReceipt } from '../../src/services/aiService';
+import { DEFAULT_WALLET_ID, parseQuickAdd } from '../../src/lib/finance';
+import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, localDate, newId } from '../../src/lib/format';
+import { toast } from '../../src/lib/toast';
 
-export default function TransactionScreen() {
-  const colors = useThemeColors();
-  const isDark = true;
-  const styles = getStyles(colors);
-  const insets = useSafeAreaInsets();
-  
-  const [timeFilter, setTimeFilter] = useState('1 Minggu');
-  const [transactions, setTransactions] = useState<Transaction[]>([]);
+type Draft = { type: 'expense' | 'income'; amount: number; category: string; note: string; date: string; wallet: string };
+const empty = (): Draft => ({ type: 'expense', amount: 0, category: 'Makanan', note: '', date: localDate(), wallet: DEFAULT_WALLET_ID });
 
-  const fetchTransactions = useCallback(async () => {
+export default function AddTransaction() {
+  const c = useTheme();
+  const router = useRouter();
+  const { scan } = useLocalSearchParams<{ scan?: string }>();
+  const { data } = useFinance();
+  const [draft, setDraft] = useState<Draft>(empty);
+  const [quick, setQuick] = useState('');
+  const [scanning, setScanning] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
+
+  const runScan = useCallback(async (camera: boolean) => {
     try {
-      const data = await getTransactionsByUser('default-user');
-      setTransactions(data);
+      const permission = camera ? await ImagePicker.requestCameraPermissionsAsync() : await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) return toast.error('Izin kamera/galeri dibutuhkan untuk scan struk.');
+      const options: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.6, base64: true };
+      const result = camera ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
+      const asset = result.assets?.[0];
+      if (result.canceled || !asset?.base64) return;
+      setScanning(true);
+      const r = await scanReceipt(asset.base64, asset.mimeType || 'image/jpeg');
+      set({ type: 'expense', ...r });
+      toast.success('Struk terbaca. Cek dulu sebelum disimpan.');
     } catch (error) {
-      console.error('Failed to fetch transactions:', error);
+      toast.error(error instanceof Error ? error.message : 'Gagal membaca struk.');
+    } finally {
+      setScanning(false);
     }
   }, []);
 
-  useFocusEffect(
-    useCallback(() => {
-      fetchTransactions();
-    }, [fetchTransactions])
-  );
-
-  const filteredTransactions = transactions.filter(t => {
-    const tDate = new Date(t.date);
-    const now = new Date();
-    
-    if (timeFilter === '1 Minggu') {
-      const limit = new Date();
-      limit.setDate(now.getDate() - 7);
-      return tDate >= limit;
-    } else {
-      const limit = new Date();
-      limit.setDate(now.getDate() - 30);
-      return tDate >= limit;
+  // Tombol "Scan struk" di beranda langsung membuka kamera.
+  const handled = useRef<string>(undefined);
+  useEffect(() => {
+    if (scan && handled.current !== scan) {
+      handled.current = scan;
+      runScan(true);
     }
-  });
+  }, [scan, runScan]);
+
+  const applyQuick = () => {
+    const parsed = parseQuickAdd(quick);
+    if (!parsed) return toast.error('Sertakan nominal, contoh: "makan siang 25rb".');
+    set(parsed);
+    setQuick('');
+  };
+
+  const save = async () => {
+    if (saving) return;
+    if (draft.amount <= 0) return toast.error('Nominal belum diisi.');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(draft.date)) return toast.error('Format tanggal YYYY-MM-DD.');
+    setSaving(true);
+    try {
+      await insertTransaction({ id: newId(), user_id: 'default-user', type: draft.type, amount: draft.amount, category: draft.category, note: draft.note.trim() || null, date: draft.date, wallet_id: draft.wallet });
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      toast.success('Transaksi tersimpan.');
+      setDraft(empty());
+      flushToSupabase();
+      router.navigate('/');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Gagal menyimpan.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const categories = draft.type === 'expense' ? EXPENSE_CATEGORIES : INCOME_CATEGORIES;
 
   return (
-    <ScreenGradient style={styles.container}>
-      <Stack.Screen options={{ headerShown: false }} />
-      
-      {/* Custom Header with Safe Area */}
-      <View style={[styles.header, { paddingTop: Math.max(insets.top, 16) + 16 }]}>
-        <Text style={styles.headerTitle}>Transaksi</Text>
-      </View>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={{ flex: 1 }}
-      >
-        <ScrollView contentContainerStyle={styles.scroll}>
-          <TransactionForm onSuccess={fetchTransactions} />
-          
-          <View style={styles.historySection}>
-            <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>Riwayat Transaksi</Text>
-              <View style={{ width: 160 }}>
-                <SegmentedControl
-                  options={['1 Minggu', '1 Bulan']}
-                  selectedValue={timeFilter}
-                  onValueChange={setTimeFilter}
-                />
-              </View>
-            </View>
+    <Screen title="Catat transaksi">
+      <Card>
+        <T bold>Scan struk</T>
+        {scanning ? (
+          <Row>
+            <ActivityIndicator color={c.primary} />
+            <T muted>Membaca struk…</T>
+          </Row>
+        ) : (
+          <Row>
+            <Button label="Kamera" style={{ flex: 1 }} icon={<Camera size={18} color={c.onPrimary} />} onPress={() => runScan(true)} />
+            <Button label="Galeri" variant="outline" style={{ flex: 1 }} icon={<ImageIcon size={18} color={c.text} />} onPress={() => runScan(false)} />
+          </Row>
+        )}
+        <T muted size={12}>Foto struk dikirim ke Google Gemini untuk dibaca.</T>
+      </Card>
 
-            {filteredTransactions.length === 0 ? (
-              <Text style={styles.emptyText}>Tidak ada transaksi dalam periode ini</Text>
-            ) : (
-              filteredTransactions.map((t) => {
-                const isIncome = t.type === 'income';
-                const Icon = isIncome ? TrendingUp : TrendingDown;
-                const color = isIncome ? colors.GREEN : colors.RED;
-                
-                return (
-                  <View 
-                    key={t.id} 
-                    style={[
-                      styles.itemCard,
-                      { 
-                        backgroundColor: isDark ? '#1C1C1E' : '#FFFFFF',
-                        borderColor: isDark ? '#2C2C2E' : '#E5E5EA',
-                      }
-                    ]}
-                  >
-                    <View style={styles.itemRow}>
-                      <View style={[styles.iconContainer, { backgroundColor: `${color}20` }]}>
-                        <Icon color={color} size={18} />
-                      </View>
-                      <View style={styles.itemDetails}>
-                        <Text style={styles.itemTitle}>{t.category}</Text>
-                        {t.note ? <Text style={styles.itemNote}>{t.note}</Text> : null}
-                        <Text style={styles.itemDate}>{t.date}</Text>
-                      </View>
-                      <Text style={[styles.itemAmount, { color }]}>
-                        {isIncome ? '+' : '-'}Rp {t.amount.toLocaleString('id-ID')}
-                      </Text>
-                    </View>
-                  </View>
-                );
-              })
-            )}
-          </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </ScreenGradient>
+      <Card>
+        <Input label="Catat cepat (bisa offline)" placeholder='Contoh: "kopi 18rb" atau "gaji 3jt"' value={quick} onChangeText={setQuick} onSubmitEditing={applyQuick} returnKeyType="done" />
+        {quick.length > 0 && <Button label="Isi form" variant="outline" onPress={applyQuick} />}
+      </Card>
+
+      <Card>
+        <Chips options={[{ value: 'expense', label: 'Pengeluaran' }, { value: 'income', label: 'Pemasukan' }]} value={draft.type} onChange={(type) => set({ type, category: type === 'expense' ? 'Makanan' : 'Gaji' })} />
+        <MoneyInput label="Nominal (Rp)" value={draft.amount} onChange={(amount) => set({ amount })} />
+        <T size={12} muted>Kategori</T>
+        <Chips options={toOptions(categories)} value={draft.category} onChange={(category) => set({ category })} />
+        <T size={12} muted>Dompet</T>
+        <Chips options={(data?.wallets ?? []).map((w) => ({ value: w.id, label: w.name }))} value={draft.wallet} onChange={(wallet) => set({ wallet })} />
+        <DateField label="Tanggal" value={draft.date} onChange={(date) => set({ date })} />
+        <Input label="Catatan" value={draft.note} onChangeText={(note) => set({ note })} maxLength={150} />
+        <Button label="Simpan" onPress={save} disabled={saving || scanning} />
+      </Card>
+    </Screen>
   );
 }
-
-const getStyles = (colors: any) => StyleSheet.create({
-  container: { flex: 1 },
-  header: {
-    paddingHorizontal: 20,
-    paddingBottom: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.05)',
-  },
-  headerTitle: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: colors.TEXT_PRIMARY,
-  },
-  scroll: { padding: 16, paddingBottom: 120 },
-  historySection: { marginTop: 24 },
-  sectionHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  sectionTitle: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: colors.TEXT_PRIMARY,
-  },
-  emptyText: {
-    color: colors.TEXT_TERTIARY,
-    textAlign: 'center',
-    marginTop: 20,
-    fontSize: 14,
-  },
-  itemCard: {
-    marginBottom: 10,
-    padding: 16,
-    borderRadius: 16,
-    borderWidth: 1,
-  },
-  itemRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  iconContainer: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 12,
-  },
-  itemDetails: {
-    flex: 1,
-  },
-  itemTitle: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: colors.TEXT_PRIMARY,
-  },
-  itemNote: {
-    fontSize: 12,
-    color: colors.TEXT_TERTIARY,
-    marginTop: 2,
-  },
-  itemDate: {
-    fontSize: 11,
-    color: colors.TEXT_TERTIARY,
-    marginTop: 2,
-  },
-  itemAmount: {
-    fontSize: 14,
-    fontWeight: '700',
-  },
-});

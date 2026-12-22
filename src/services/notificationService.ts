@@ -1,5 +1,7 @@
 import * as Notifications from 'expo-notifications';
 import { getSavingGoalsWithCurrentAmount } from './localDb';
+import { parseDate, rupiah } from '../lib/format';
+import type { Recurring } from '../types';
 
 // Set handler behavior globally
 Notifications.setNotificationHandler({
@@ -105,45 +107,37 @@ export async function syncSavingReminders() {
   }
 }
 
-/**
- * Schedules an alarm for a specific task.
- */
-export async function scheduleTaskAlarm(taskId: string, title: string, expiresAt: Date) {
+/** Pengingat tagihan / pemasukan rutin jam 9 pagi di tanggal jatuh tempo. */
+export async function syncRecurringReminders(items: Recurring[]) {
   try {
-    const hasPermission = await requestPermissions();
-    if (!hasPermission) return;
-
-    // Ensure date is in the future
-    if (expiresAt.getTime() <= new Date().getTime()) {
-      return;
+    const scheduled = await Notifications.getAllScheduledNotificationsAsync();
+    for (const n of scheduled) {
+      // 'task-' adalah sisa fitur tugas yang sudah dihapus.
+      if (n.identifier.startsWith('recurring-') || n.identifier.startsWith('task-')) {
+        await Notifications.cancelScheduledNotificationAsync(n.identifier);
+      }
     }
-
-    await Notifications.scheduleNotificationAsync({
-      identifier: `task-${taskId}`,
-      content: {
-        title: 'Pengingat Tugas! ⏰',
-        body: `Tugas "${title}" telah mencapai tenggat waktu!`,
-        sound: 'omni_bell.wav',
-      },
-      trigger: {
-        type: Notifications.SchedulableTriggerInputTypes.DATE,
-        date: expiresAt.getTime(),
-        channelId: 'daily-reminders'
-      } as Notifications.NotificationTriggerInput,
-    });
+    if (items.length === 0 || !(await requestPermissions())) return;
+    for (const item of items) {
+      const date = parseDate(item.next_date);
+      date.setHours(9, 0, 0, 0);
+      if (date.getTime() <= Date.now()) continue;
+      await Notifications.scheduleNotificationAsync({
+        identifier: `recurring-${item.id}`,
+        content: {
+          title: item.type === 'expense' ? 'Tagihan jatuh tempo' : 'Pemasukan rutin',
+          body: `${item.note || item.category}: ${rupiah(item.amount)}`,
+          sound: 'omni_bell.wav',
+        },
+        trigger: {
+          type: Notifications.SchedulableTriggerInputTypes.DATE,
+          date: date.getTime(),
+          channelId: 'daily-reminders',
+        } as Notifications.NotificationTriggerInput,
+      });
+    }
   } catch (error) {
-    console.error('Failed to schedule task alarm:', error);
-  }
-}
-
-/**
- * Cancels a previously scheduled task alarm.
- */
-export async function cancelTaskAlarm(taskId: string) {
-  try {
-    await Notifications.cancelScheduledNotificationAsync(`task-${taskId}`);
-  } catch (error) {
-    console.error('Failed to cancel task alarm:', error);
+    console.error('Failed to sync recurring reminders:', error);
   }
 }
 
@@ -182,43 +176,5 @@ export async function notifySavingGoalCreated(title: string, frequency: string) 
     });
   } catch (error) {
     console.error('Failed to send saving goal creation notification:', error);
-  }
-}
-
-/**
- * Triggers an instant notification when a task is successfully created.
- */
-export async function notifyTaskCreated(title: string, expiresAt: Date | null) {
-  try {
-    const hasPermission = await requestPermissions();
-    if (!hasPermission) return;
-
-    if (!expiresAt) {
-      await Notifications.scheduleNotificationAsync({
-        content: {
-          title: 'Tugas Baru Dibuat! ⏰',
-          body: `Kamu berhasil membuat tugas "${title}"!`,
-          sound: 'omni_bell.wav',
-        },
-        trigger: null,
-      });
-      return;
-    }
-
-    const formattedExpiry = expiresAt.toLocaleString('id-ID', {
-      dateStyle: 'medium',
-      timeStyle: 'short'
-    });
-
-    await Notifications.scheduleNotificationAsync({
-      content: {
-        title: 'Tugas Baru Dibuat! ⏰',
-        body: `Kamu berhasil membuat tugas "${title}" dengan tenggat waktu ${formattedExpiry}, kami akan memberi tahu ketika sudah waktunya`,
-        sound: 'omni_bell.wav',
-      },
-      trigger: null,
-    });
-  } catch (error) {
-    console.error('Failed to send task creation notification:', error);
   }
 }

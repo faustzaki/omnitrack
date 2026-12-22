@@ -7,7 +7,7 @@
 export type SyncAction = 'INSERT' | 'UPDATE' | 'DELETE';
 
 /** Syncable table names that support offline-first */
-export type SyncableTable = 'transactions' | 'grab_logs' | 'tasks' | 'saving_goals' | 'saving_records' | 'settings';
+export type SyncableTable = 'transactions' | 'grab_logs' | 'tasks' | 'saving_goals' | 'saving_records' | 'settings' | 'wallets' | 'transfers' | 'budgets' | 'recurring';
 
 // ────────────────────────────────────────────────────────────
 // Base row — common columns shared by all local tables
@@ -31,6 +31,7 @@ export interface Transaction extends BaseRow {
   category: string;
   note: string | null;
   date: string; // ISO date string (YYYY-MM-DD)
+  wallet_id?: string | null;
 }
 
 /** Payload for inserting a new transaction (auto-generated fields omitted) */
@@ -42,6 +43,7 @@ export interface InsertTransactionPayload {
   category: string;
   note: string | null;
   date: string;
+  wallet_id?: string | null;
 }
 
 // ────────────────────────────────────────────────────────────
@@ -160,4 +162,35 @@ export interface InsertSettingsPayload {
   daily_target: number;
   grab_target: number;
   haptic_enabled: boolean | number;
+}
+
+// ────────────────────────────────────────────────────────────
+// Dompet, transfer, budget, transaksi berulang
+// ────────────────────────────────────────────────────────────
+export interface Wallet extends BaseRow {
+  name: string;
+  initial_balance: number;
+}
+
+export interface Transfer extends BaseRow {
+  from_wallet_id: string;
+  to_wallet_id: string;
+  amount: number;
+  date: string;
+}
+
+export interface Budget extends BaseRow {
+  category: string;
+  amount: number; // batas per bulan
+}
+
+export interface Recurring extends BaseRow {
+  type: TransactionType;
+  amount: number;
+  category: string;
+  note: string | null;
+  wallet_id: string | null;
+  frequency: 'weekly' | 'monthly';
+  next_date: string;
+  anchor_day: number;
 }

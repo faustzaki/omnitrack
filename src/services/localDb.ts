@@ -164,6 +164,34 @@ export async function initDB(): Promise<void> {
     } catch (e) {
       // Column might already exist, ignore error
     }
+    try {
+      await db.execAsync(`ALTER TABLE transactions ADD COLUMN wallet_id TEXT;`);
+    } catch (e) {
+      // Column might already exist, ignore error
+    }
+
+    const sync = `synced INTEGER DEFAULT 0, sync_action TEXT DEFAULT 'INSERT', created_at TEXT DEFAULT (datetime('now'))`;
+    await db.execAsync(`
+      CREATE TABLE IF NOT EXISTS wallets (
+        id TEXT PRIMARY KEY NOT NULL, user_id TEXT NOT NULL,
+        name TEXT NOT NULL, initial_balance REAL NOT NULL DEFAULT 0, ${sync}
+      );
+      CREATE TABLE IF NOT EXISTS transfers (
+        id TEXT PRIMARY KEY NOT NULL, user_id TEXT NOT NULL,
+        from_wallet_id TEXT NOT NULL, to_wallet_id TEXT NOT NULL,
+        amount REAL NOT NULL, date TEXT NOT NULL, ${sync}
+      );
+      CREATE TABLE IF NOT EXISTS budgets (
+        id TEXT PRIMARY KEY NOT NULL, user_id TEXT NOT NULL,
+        category TEXT NOT NULL, amount REAL NOT NULL, ${sync}
+      );
+      CREATE TABLE IF NOT EXISTS recurring (
+        id TEXT PRIMARY KEY NOT NULL, user_id TEXT NOT NULL,
+        type TEXT NOT NULL, amount REAL NOT NULL, category TEXT NOT NULL,
+        note TEXT, wallet_id TEXT, frequency TEXT NOT NULL,
+        next_date TEXT NOT NULL, anchor_day INTEGER NOT NULL, ${sync}
+      );
+    `);
   } catch (error: unknown) {
     const message =
       error instanceof Error ? error.message : 'Unknown initDB error';
@@ -188,8 +216,8 @@ export async function insertTransaction(
 
     const createdAt = new Date().toISOString();
     await db.runAsync(
-      `INSERT INTO transactions (id, user_id, type, amount, category, note, date, synced, sync_action, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 0, 'INSERT', ?)`,
+      `INSERT INTO transactions (id, user_id, type, amount, category, note, date, wallet_id, synced, sync_action, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 'INSERT', ?)`,
       [
         payload.id,
         payload.user_id,
@@ -198,6 +226,7 @@ export async function insertTransaction(
         payload.category,
         payload.note ?? null,
         payload.date,
+        payload.wallet_id ?? null,
         createdAt,
       ],
     );
@@ -731,6 +760,10 @@ export async function clearAllData(): Promise<void> {
     const db = await getDb();
 
     await db.execAsync(`
+      DELETE FROM wallets;
+      DELETE FROM transfers;
+      DELETE FROM budgets;
+      DELETE FROM recurring;
       DELETE FROM saving_records;
       DELETE FROM saving_goals;
       DELETE FROM chat_history;
@@ -743,4 +776,36 @@ export async function clearAllData(): Promise<void> {
       error instanceof Error ? error.message : 'Unknown clear error';
     throw new Error(`[localDb] clearAllData failed: ${message}`);
   }
+}
+
+// ────────────────────────────────────────────────────────────
+// Helper generik untuk tabel dompet / transfer / budget / berulang
+// ────────────────────────────────────────────────────────────
+type SimpleTable = 'wallets' | 'transfers' | 'budgets' | 'recurring';
+
+/** Insert atau timpa satu baris, lalu tandai untuk disinkronkan. */
+export async function saveRow(table: SimpleTable, row: Record<string, string | number | null>): Promise<void> {
+  const db = await getDb();
+  const full: Record<string, string | number | null> = {
+    user_id: 'default-user',
+    created_at: new Date().toISOString(),
+    ...row,
+    synced: 0,
+    sync_action: 'INSERT',
+  };
+  const cols = Object.keys(full);
+  await db.runAsync(
+    `INSERT OR REPLACE INTO ${table} (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`,
+    cols.map((c) => full[c]!),
+  );
+}
+
+export async function listRows<T>(table: SimpleTable): Promise<T[]> {
+  const db = await getDb();
+  return db.getAllAsync<T>(`SELECT * FROM ${table} WHERE sync_action != 'DELETE' ORDER BY created_at ASC`);
+}
+
+export async function removeRow(table: SimpleTable, id: string): Promise<void> {
+  const db = await getDb();
+  await db.runAsync(`UPDATE ${table} SET sync_action = 'DELETE', synced = 0 WHERE id = ?`, [id]);
 }

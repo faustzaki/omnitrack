@@ -1,4 +1,4 @@
-import * as FileSystem from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import * as DocumentPicker from 'expo-document-picker';
 import { Alert } from 'react-native';
@@ -14,7 +14,9 @@ import {
   insertGrabLog,
   insertTask,
   insertSavingGoal,
-  insertSavingRecord
+  insertSavingRecord,
+  listRows,
+  saveRow
 } from './localDb';
 
 export const exportBackupData = async () => {
@@ -34,7 +36,11 @@ export const exportBackupData = async () => {
         grabLogs,
         tasks,
         savingGoals,
-        savingRecords
+        savingRecords,
+        wallets: await listRows('wallets'),
+        transfers: await listRows('transfers'),
+        budgets: await listRows('budgets'),
+        recurring: await listRows('recurring')
       }
     };
 
@@ -68,7 +74,7 @@ export const importBackupData = async (onSuccess: () => void) => {
 
     if (result.canceled) return;
     
-    const fileUri = result.assets[0].uri;
+    const fileUri = result.assets[0]!.uri;
     const fileContent = await FileSystem.readAsStringAsync(fileUri, {
       encoding: FileSystem.EncodingType.UTF8
     });
@@ -108,6 +114,10 @@ export const importBackupData = async (onSuccess: () => void) => {
               for (const task of tasks) await insertTask({ ...task, user_id: 'default-user' });
               for (const sg of savingGoals) await insertSavingGoal({ ...sg, user_id: 'default-user' });
               for (const sr of savingRecords) await insertSavingRecord({ ...sr, user_id: 'default-user' });
+
+              for (const table of ['wallets', 'transfers', 'budgets', 'recurring'] as const) {
+                for (const row of backupData.data[table] ?? []) await saveRow(table, row);
+              }
 
               toast.success('Berhasil! Data berhasil dipulihkan.');
               if (onSuccess) onSuccess();
