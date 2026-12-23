@@ -99,6 +99,14 @@ export default function AddTransaction() {
     setDraft({ type: d.type, amount: d.amount, category: d.category, note: d.note, date: localDate(new Date(d.time)), wallet: walletFor(d, data.wallets) });
   }, [detected, data, router]);
 
+  // Drafnya sudah disimpan atau diabaikan dari beranda: isian yang tersisa akan tercatat dua kali.
+  const gone = useCapture((x) => !!source && !x.drafts.some((d) => d.id === source));
+  useEffect(() => {
+    if (!gone) return;
+    setSource(null);
+    setDraft(empty());
+  }, [gone]);
+
   const mic = native && (
     <Press accessibilityLabel={tr('Catat lewat suara')} onPress={listen} style={{ width: 46, height: 46, alignItems: 'center', justifyContent: 'center', borderRadius: c.control, borderWidth: c.borderWidth, borderColor: c.border, backgroundColor: c.card }}>
       <Mic size={20} color={c.primary} />
