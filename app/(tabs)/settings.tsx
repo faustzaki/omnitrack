@@ -11,6 +11,7 @@ import { supabase } from '../../src/services/supabase';
 import { exportBackupData, importBackupData } from '../../src/services/dataBackup';
 import { syncRecurringReminders, syncSavingReminders } from '../../src/services/notificationService';
 import { confirm } from '../../src/lib/confirm';
+import { hasDummyData, removeDummyData, seedDummyData } from '../../src/services/devSeed';
 import { toast } from '../../src/lib/toast';
 import type { SyncableTable } from '../../src/types';
 
@@ -65,6 +66,24 @@ export default function SettingsScreen() {
       }),
     );
 
+  const fillDummy = async () => {
+    try {
+      if (await hasDummyData()) return toast.info('Data contoh sudah ada.');
+      const total = await seedDummyData();
+      await countPending();
+      toast.success(`Data contoh terisi: ${total} transaksi.`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Gagal mengisi data contoh.');
+    }
+  };
+
+  const clearDummy = () =>
+    confirm('Hapus data contoh?', 'Hanya data contoh yang dihapus, catatanmu sendiri tetap ada.', async () => {
+      await removeDummyData();
+      await countPending();
+      toast.success('Data contoh dihapus.');
+    });
+
   return (
     <Screen title="Pengaturan" back wide>
       <Columns
@@ -105,6 +124,15 @@ export default function SettingsScreen() {
         </Row>
         <Button label="Hapus semua data" variant="danger" onPress={wipe} />
       </Card>
+
+      {__DEV__ && (
+        <Card>
+          <T bold>Data contoh</T>
+          <T muted size={12}>Hanya muncul di mode development.</T>
+          <Button label="Isi data contoh" variant="outline" onPress={fillDummy} />
+          <Button label="Hapus data contoh" variant="danger" onPress={clearDummy} />
+        </Card>
+      )}
 
       <Card>
         <T muted size={12}>OmniTrack · Lisensi MIT · © 2026 Faust & Gemini</T>
