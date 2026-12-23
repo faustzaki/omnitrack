@@ -9,7 +9,12 @@
     "web": "expo start --web"
   },
   "dependencies": {
+    "@expo-google-fonts/archivo-black": "^0.4.1",
+    "@expo-google-fonts/cherry-bomb-one": "^0.4.2",
+    "@expo-google-fonts/fraunces": "^0.4.3",
     "@expo-google-fonts/inter": "^0.4.2",
+    "@expo-google-fonts/source-serif-4": "^0.4.2",
+    "@expo-google-fonts/space-grotesk": "^0.4.1",
     "@expo/vector-icons": "^15.0.3",
     "@gorhom/bottom-sheet": "^5.2.14",
     "@hookform/resolvers": "^5.2.2",
@@ -17,6 +22,7 @@
     "@react-native-community/netinfo": "11.4.1",
     "@react-navigation/native": "^7.1.8",
     "@shopify/react-native-skia": "2.2.12",
+    "@solar-icons/react-native": "^2.8.0",
     "@supabase/supabase-js": "^2.105.4",
     "expo": "~54.0.33",
     "expo-auth-session": "~7.0.11",

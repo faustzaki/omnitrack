@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { usePathname, useRouter } from 'expo-router';
-import { ChartColumn, Home, List, PiggyBank, Plus, Repeat, Settings, Sparkles, Target, Wallet } from 'lucide-react-native';
+import { ChartColumn, Home, List, PiggyBank, Repeat, Settings, Sparkles, Target, Wallet, PlusBare } from '../ui/icons';
 import { useTheme } from '../../constants/theme';
+import { Loop, Press } from '../ui/motion';
+import { Logo } from '../ui/Logo';
 
 const MAIN = [
   { label: 'Beranda', icon: Home, path: '/' },
@@ -21,22 +23,30 @@ const MANAGE = [
 
 type Item = (typeof MAIN)[number] | (typeof MANAGE)[number];
 
+/** Ikon saja; namanya muncul saat kursor di atasnya. */
 function NavItem({ item, active, onPress }: { item: Item; active: boolean; onPress: () => void }) {
   const c = useTheme();
   const [hover, setHover] = useState(false);
   const Icon = item.icon;
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ selected: active }}
-      onPress={onPress}
-      onHoverIn={() => setHover(true)}
-      onHoverOut={() => setHover(false)}
-      style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, minHeight: 42, borderRadius: 10, backgroundColor: active || hover ? c.bg : 'transparent' }}
-    >
-      <Icon size={19} color={active ? c.primary : c.muted} />
-      <Text style={{ fontSize: 14, fontFamily: active ? 'Inter_SemiBold' : 'Inter_Medium', color: active ? c.text : c.muted }}>{item.label}</Text>
-    </Pressable>
+    <View style={{ zIndex: hover ? 2 : 0 }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={item.label}
+        accessibilityState={{ selected: active }}
+        onPress={onPress}
+        onHoverIn={() => setHover(true)}
+        onHoverOut={() => setHover(false)}
+        style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22, backgroundColor: active ? c.text : hover ? c.bg : 'transparent' }}
+      >
+        <Icon size={20} color={active ? c.card : c.muted} />
+      </Pressable>
+      {hover && (
+        <View style={{ position: 'absolute', left: 52, top: 8, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, backgroundColor: c.text, pointerEvents: 'none' }}>
+          <Text numberOfLines={1} style={{ color: c.card, fontSize: 12, fontFamily: c.font.medium, width: 'auto', whiteSpace: 'nowrap' } as object}>{item.label}</Text>
+        </View>
+      )}
+    </View>
   );
 }
 
@@ -49,21 +59,19 @@ export const SideNav = () => {
   const list = (items: readonly Item[]) => items.map((item) => <NavItem key={item.path} item={item} active={pathname === item.path} onPress={() => go(item.path)} />);
 
   return (
-    <View style={{ width: 232, backgroundColor: c.card, borderRightWidth: 1, borderColor: c.border }}>
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 4 }}>
-        <Text style={{ color: c.text, fontSize: 20, fontFamily: 'Inter_Bold', paddingHorizontal: 12, paddingVertical: 8 }}>OmniTrack</Text>
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => go('/finance/transaction')}
-          style={{ flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', minHeight: 44, borderRadius: 12, backgroundColor: c.primary, marginVertical: 8 }}
-        >
-          <Plus size={18} color={c.onPrimary} />
-          <Text style={{ color: c.onPrimary, fontFamily: 'Inter_SemiBold', fontSize: 14 }}>Catat transaksi</Text>
-        </Pressable>
-        {list(MAIN)}
-        <View style={{ height: 1, backgroundColor: c.border, marginVertical: 10 }} />
-        {list(MANAGE)}
-      </ScrollView>
+    <View style={{ width: 72, alignItems: 'center', paddingVertical: 16, gap: 4, zIndex: 10, backgroundColor: c.card, borderRightWidth: c.borderWidth, borderColor: c.border }}>
+      <View style={{ marginBottom: 10 }}>
+        <Logo size={40} />
+      </View>
+      <View style={{ width: 44, height: 44, marginBottom: 8 }}>
+        <Loop kind="ping" duration={2200} style={{ position: 'absolute', width: 44, height: 44, borderRadius: 22, backgroundColor: c.primary }} />
+        <Press accessibilityLabel="Catat transaksi" onPress={() => go('/finance/transaction')} style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: c.primary, borderWidth: c.shadow ? c.borderWidth : 0, borderColor: c.border }}>
+          <PlusBare size={24} color={c.onPrimary} />
+        </Press>
+      </View>
+      {list(MAIN)}
+      <View style={{ height: 1, width: 32, backgroundColor: c.border, marginVertical: 6 }} />
+      {list(MANAGE)}
     </View>
   );
 };

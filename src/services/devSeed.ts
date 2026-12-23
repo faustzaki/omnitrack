@@ -1,6 +1,9 @@
 // Data contoh untuk mode development. Semua baris bisa dihapus lagi lewat removeDummyData().
 import {
+  deleteChatMessage,
   deleteSavingGoal,
+  getChatHistory,
+  insertChatMessage,
   deleteTransaction,
   getSavingGoalsByUser,
   getTransactionsByUser,
@@ -13,6 +16,7 @@ import {
 } from './localDb';
 import { DEFAULT_WALLET_ID } from '../lib/finance';
 import { localDate } from '../lib/format';
+import { useSettingsStore } from '../stores/settingsStore';
 import type { Budget, Recurring, Transfer, Wallet } from '../types';
 
 const USER = 'default-user';
@@ -98,7 +102,32 @@ export async function seedDummyData() {
   return count;
 }
 
+/** Obrolan tiruan untuk menguji tampilan jawaban AI tanpa memanggil Gemini. */
+export async function seedDummyChat() {
+  if ((await getChatHistory(500)).some(isDummy)) return false;
+  const stamp = Date.now().toString(36);
+  const draft = JSON.stringify({ action: 'record_transaction', data: { type: 'expense', amount: 25000, category: 'Makanan', note: 'Makan siang' } });
+  const script: [sender: 'user' | 'ai', text: string, preview?: string][] = [
+    ['user', 'Analisa pengeluaranku bulan ini'],
+    ['ai', 'Ini ringkasan bulan ini:\n\n- **Tagihan** paling besar, sekitar 43% dari total.\n- **Makanan** di urutan kedua, rata-rata Rp 20 ribuan per hari.\n- **Hiburan** sudah mendekati batas budget.\n\nSaran: tahan jajan hiburan sampai akhir bulan, sisanya masih aman.'],
+    ['user', 'Buatkan rencana budget'],
+    ['ai', 'Dari pemasukan **Rp 3.400.000**, coba pembagian ini:\n\n- Kebutuhan (kos, wifi, makan): **Rp 1.800.000**\n- Transport dan kuliah: **Rp 450.000**\n- Hiburan dan belanja: **Rp 500.000**\n- Tabungan: **Rp 650.000**\n\nPindahkan uang tabungan di awal bulan supaya tidak terpakai.'],
+    ['user', 'Tips berhemat'],
+    ['ai', 'Tiga hal kecil yang terasa:\n\n- Bawa botol minum, kopi cukup dua kali seminggu.\n- Gabungkan belanja mingguan dalam satu kali jalan.\n- Cek langganan yang jarang dipakai.'],
+    ['user', 'catat makan siang 25rb'],
+    ['ai', 'Cek draf transaksi berikut:', draft],
+  ];
+  for (const [i, [sender, text, preview]] of script.entries()) {
+    await insertChatMessage({ session_id: `${PREFIX}chat`, id: `${PREFIX}chat-${stamp}-${i}`, sender, text, is_preview: preview ? 1 : 0, preview_data: preview ?? null });
+    // Urutan chat memakai waktu simpan, jadi beri jarak.
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+  useSettingsStore.getState().setChatSession(`${PREFIX}chat`);
+  return true;
+}
+
 export async function removeDummyData() {
+  for (const m of (await getChatHistory(500)).filter(isDummy)) await deleteChatMessage(m.id);
   for (const t of (await getTransactionsByUser(USER)).filter(isDummy)) await deleteTransaction(t.id);
   for (const g of (await getSavingGoalsByUser(USER)).filter(isDummy)) await deleteSavingGoal(g.id);
   for (const r of (await listRows<Transfer>('transfers')).filter(isDummy)) await removeRow('transfers', r.id);

@@ -1,21 +1,24 @@
 import React, { useEffect, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { useRouter } from 'expo-router';
 import NetInfo from '@react-native-community/netinfo';
-import { Camera, PiggyBank, Repeat, Settings, Target, Wallet as WalletIcon, Sparkles } from 'lucide-react-native';
-import { Button, Card, Columns, Empty, Progress, Row, Screen, T } from '../../src/modules/ui';
+import { ArrowDownLeft, ArrowUpRight, Camera, ChevronRight, PiggyBank, Repeat, Settings, Target, Wallet as WalletIcon, Sparkles } from '../../src/modules/ui/icons';
+import { Button, Card, Columns, Empty, Hero, Press, Progress, Row, Screen, Sheet, T } from '../../src/modules/ui';
 import { useTheme } from '../../src/constants/theme';
 import { useFinance } from '../../src/services/financeData';
 import { buildInsights, monthKey, monthSummary } from '../../src/lib/finance';
 import { localDate, rupiah } from '../../src/lib/format';
 import { useSettingsStore } from '../../src/stores/settingsStore';
 import { loadAdvice } from '../../src/services/adviceCache';
-import { useLayout } from '../../src/lib/layout';
+import { useCompact, useLayout } from '../../src/lib/layout';
+import { NotifBell } from '../../src/modules/shared/NotifBell';
 
 export default function Dashboard() {
   const c = useTheme();
   const router = useRouter();
   const { desktop } = useLayout();
+  const compact = useCompact();
+  const [open, setOpen] = useState(false);
   const { data } = useFinance();
   const { userName, dailyTarget, autoAdvice } = useSettingsStore();
   const [advice, setAdvice] = useState<string[]>([]);
@@ -53,40 +56,132 @@ export default function Dashboard() {
     { label: 'Rutin', icon: Repeat, path: '/finance/recurring' },
   ];
 
+  const top = insights[0];
+  const more = insights.length + advice.length;
+  const insightRow = (i: (typeof insights)[number]) => (
+    <View key={i.id} style={{ borderLeftWidth: 3, borderColor: levelColor[i.level], paddingLeft: 10 }}>
+      <T bold size={13}>{i.title}</T>
+      <T muted size={13}>{i.body}</T>
+    </View>
+  );
+
+  if (compact) {
+    return (
+      <Screen logo maxWidth={480} title={userName ? `Halo, ${userName}` : 'OmniTrack'} right={<NotifBell />}>
+        <Hero>
+          <View>
+            <T size={13} color={c.onHero}>Saldo total</T>
+            <T size={40} display color={c.onHero} numberOfLines={1}>{rupiah(data.balance)}</T>
+          </View>
+          <Row style={{ gap: 18 }}>
+            {[
+              { label: 'Masuk bulan ini', value: month.income, icon: ArrowDownLeft },
+              { label: 'Keluar bulan ini', value: month.expense, icon: ArrowUpRight },
+            ].map(({ label, value, icon: Icon }) => (
+              <View key={label} accessible accessibilityLabel={`${label} ${rupiah(value)}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                <Icon size={15} color={c.onHero} />
+                <T bold color={c.onHero}>{rupiah(value)}</T>
+              </View>
+            ))}
+          </Row>
+          {dailyTarget > 0 && (
+            <View style={{ gap: 6 }}>
+              <Progress ratio={spentToday / dailyTarget} color={c.onHero} track={`${c.onHero}2B`} />
+              <T size={12} color={c.onHero}>
+                {spentToday > dailyTarget
+                  ? `Lewat ${rupiah(spentToday - dailyTarget)} dari batas harian`
+                  : `Sisa hari ini ${rupiah(dailyTarget - spentToday)}`}
+              </T>
+            </View>
+          )}
+        </Hero>
+
+        {more > 0 && (
+          <Press accessibilityLabel="Lihat insight" onPress={() => setOpen(true)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, borderRadius: c.radius, backgroundColor: c.card, borderWidth: c.borderWidth, borderColor: c.border, boxShadow: c.shadow }}>
+            <Sparkles size={18} color={top ? levelColor[top.level] : c.primary} />
+            <T bold size={13} numberOfLines={1} style={{ flex: 1 }}>{top?.title ?? 'Saran untukmu'}</T>
+            {more > 1 && <T muted size={12}>+{more - 1}</T>}
+            <ChevronRight size={18} color={c.muted} />
+          </Press>
+        )}
+
+        <Card>
+          <Row>
+            <T bold style={{ flex: 1 }}>Terbaru</T>
+            <Press hitSlop={8} onPress={() => router.navigate('/finance/history')}>
+              <T size={13} bold color={c.primary}>Semua</T>
+            </Press>
+          </Row>
+          {data.txs.slice(0, 4).map((t) => (
+            <Row key={t.id}>
+              <View style={{ flex: 1 }}>
+                <T numberOfLines={1}>{t.note || t.category}</T>
+                <T muted size={12}>{t.date}</T>
+              </View>
+              <T bold color={t.type === 'income' ? c.green : c.red}>{t.type === 'income' ? '+' : '-'}{rupiah(t.amount)}</T>
+            </Row>
+          ))}
+          {data.txs.length === 0 && <Empty text="Belum ada transaksi. Ketuk + untuk mencatat." />}
+        </Card>
+
+        <Sheet visible={open} title="Insight" onClose={() => setOpen(false)}>
+          {insights.slice(0, 4).map(insightRow)}
+          {advice.map((a, i) => (
+            <T key={i} size={13}>• {a}</T>
+          ))}
+        </Sheet>
+      </Screen>
+    );
+  }
+
   return (
     <Screen
       wide
       title={userName ? `Halo, ${userName}` : desktop ? 'Beranda' : 'OmniTrack'}
+      logo={!desktop}
       right={
-        desktop ? undefined : (
-          <Pressable accessibilityLabel="Pengaturan" hitSlop={12} onPress={() => router.navigate('/settings')}>
-            <Settings color={c.text} size={22} />
-          </Pressable>
-        )
+        <Row style={{ gap: 14 }}>
+          <NotifBell />
+          {!desktop && (
+            <Press accessibilityLabel="Pengaturan" hitSlop={10} onPress={() => router.navigate('/settings')}>
+              <Settings color={c.text} size={22} />
+            </Press>
+          )}
+        </Row>
       }
     >
       <Columns
         left={<>
-      <Card>
-        <T muted size={13}>Saldo total</T>
-        <T size={32} bold>{rupiah(data.balance)}</T>
+      <Hero>
+        <View>
+          <T size={13} color={c.onHero}>Saldo total</T>
+          <T size={40} display color={c.onHero} numberOfLines={1}>{rupiah(data.balance)}</T>
+        </View>
         <Row>
-          <View style={{ flex: 1 }}>
-            <T muted size={12}>Masuk bulan ini</T>
-            <T bold color={c.green}>{rupiah(month.income)}</T>
-          </View>
-          <View style={{ flex: 1 }}>
-            <T muted size={12}>Keluar bulan ini</T>
-            <T bold color={c.red}>{rupiah(month.expense)}</T>
-          </View>
+          {[
+            { label: 'Masuk bulan ini', value: month.income, icon: ArrowDownLeft },
+            { label: 'Keluar bulan ini', value: month.expense, icon: ArrowUpRight },
+          ].map(({ label, value, icon: Icon }) => (
+            <View key={label} style={{ flex: 1 }}>
+              <Row style={{ gap: 4 }}>
+                <Icon size={14} color={c.onHero} />
+                <T size={12} color={c.onHero}>{label}</T>
+              </Row>
+              <T bold size={16} color={c.onHero}>{rupiah(value)}</T>
+            </View>
+          ))}
         </Row>
         {dailyTarget > 0 && (
           <View style={{ gap: 6 }}>
-            <T muted size={12}>Hari ini {rupiah(spentToday)} dari batas {rupiah(dailyTarget)}</T>
-            <Progress ratio={spentToday / dailyTarget} color={spentToday > dailyTarget ? c.red : c.primary} />
+            <T size={12} color={c.onHero}>
+              {spentToday > dailyTarget
+                ? `Lewat ${rupiah(spentToday - dailyTarget)} dari batas harian ${rupiah(dailyTarget)}`
+                : `Hari ini ${rupiah(spentToday)} dari batas ${rupiah(dailyTarget)}`}
+            </T>
+            <Progress ratio={spentToday / dailyTarget} color={c.onHero} track={`${c.onHero}2B`} />
           </View>
         )}
-      </Card>
+      </Hero>
 
       <Row>
         <Button label="Scan struk" icon={<Camera size={18} color={c.onPrimary} />} style={{ flex: 1 }} onPress={() => router.navigate({ pathname: '/finance/transaction', params: { scan: String(Date.now()) } })} />
@@ -95,10 +190,10 @@ export default function Dashboard() {
 
       {!desktop && <Row>
         {menu.map(({ label, icon: Icon, path }) => (
-          <Pressable key={path} onPress={() => router.navigate(path as never)} style={{ flex: 1, alignItems: 'center', gap: 6, paddingVertical: 12, borderRadius: 14, backgroundColor: c.card, borderWidth: 1, borderColor: c.border }}>
+          <Press key={path} onPress={() => router.navigate(path as never)} style={{ flex: 1, alignItems: 'center', gap: 6, paddingVertical: 14, borderRadius: c.radius, backgroundColor: c.card, borderWidth: c.borderWidth, borderColor: c.border, boxShadow: c.shadow }}>
             <Icon size={20} color={c.primary} />
             <T size={12}>{label}</T>
-          </Pressable>
+          </Press>
         ))}
       </Row>}
         </>}
@@ -124,9 +219,9 @@ export default function Dashboard() {
       <Card>
         <Row>
           <T bold style={{ flex: 1 }}>Transaksi terbaru</T>
-          <Pressable hitSlop={8} onPress={() => router.navigate('/finance/history')}>
-            <T size={13} color={c.primary}>Semua</T>
-          </Pressable>
+          <Press hitSlop={8} onPress={() => router.navigate('/finance/history')}>
+            <T size={13} bold color={c.primary}>Semua</T>
+          </Press>
         </Row>
         {data.txs.slice(0, 5).map((t) => (
           <Row key={t.id}>

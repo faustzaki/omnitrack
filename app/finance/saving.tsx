@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
+import { useLocalSearchParams } from 'expo-router';
+import { useTheme } from '../../src/constants/theme';
 import { View } from 'react-native';
 import { Button, Card, Chips, DateField, Empty, Grid, Input, MoneyInput, Progress, Row, Screen, Sheet, T } from '../../src/modules/ui';
 import { useFinance } from '../../src/services/financeData';
-import { deleteSavingGoal, insertSavingGoal, insertSavingRecord } from '../../src/services/localDb';
+import { deleteSavingGoal, deleteSavingRecord, insertSavingGoal, insertSavingRecord } from '../../src/services/localDb';
 import { flushToSupabase } from '../../src/services/syncQueue';
 import { notifySavingGoalCreated, syncSavingReminders } from '../../src/services/notificationService';
 import { localDate, newId, rupiah } from '../../src/lib/format';
@@ -13,6 +15,8 @@ type Freq = 'Harian' | 'Mingguan' | 'Bulanan' | 'Tidak Ada';
 
 export default function Saving() {
   const { data, reload } = useFinance();
+  const c = useTheme();
+  const { focus } = useLocalSearchParams<{ focus?: string }>();
   const [goal, setGoal] = useState<{ title: string; target: number; date: string; frequency: Freq } | null>(null);
   const [deposit, setDeposit] = useState<{ id: string; amount: number } | null>(null);
   const [historyId, setHistoryId] = useState<string | null>(null);
@@ -27,8 +31,10 @@ export default function Saving() {
 
   const createGoal = async () => {
     if (!goal) return;
-    await insertSavingGoal({ id: newId(), user_id: 'default-user', title: goal.title.trim(), target_amount: goal.target, source: 'Cash', target_date: goal.date || null, frequency: goal.frequency === 'Tidak Ada' ? null : goal.frequency });
+    const id = newId();
+    await insertSavingGoal({ id, user_id: 'default-user', title: goal.title.trim(), target_amount: goal.target, source: 'Cash', target_date: goal.date || null, frequency: goal.frequency === 'Tidak Ada' ? null : goal.frequency });
     notifySavingGoalCreated(goal.title.trim(), goal.frequency);
+    toast.saved('Target tabungan berhasil tersimpan.', async () => { await deleteSavingGoal(id); await syncSavingReminders(); });
     done();
   };
 
@@ -38,8 +44,9 @@ export default function Saving() {
     if (deposit.amount > data.balance) return toast.error('Saldo tidak cukup.');
     const remaining = target.target_amount - target.current_amount;
     if (deposit.amount > remaining) return toast.error(`Melebihi sisa target (${rupiah(remaining)}).`);
-    await insertSavingRecord({ id: newId(), user_id: 'default-user', saving_goal_id: deposit.id, amount: deposit.amount, date: localDate() });
-    toast.success('Setoran tersimpan.');
+    const id = newId();
+    await insertSavingRecord({ id, user_id: 'default-user', saving_goal_id: deposit.id, amount: deposit.amount, date: localDate() });
+    toast.saved('Setoran berhasil tersimpan.', () => deleteSavingRecord(id));
     done();
   };
 
@@ -49,7 +56,7 @@ export default function Saving() {
       {data?.goals.map((g) => {
         const records = data.records.filter((r) => r.saving_goal_id === g.id);
         return (
-          <Card key={g.id}>
+          <Card key={g.id} style={focus === g.id ? { borderColor: c.primary, borderWidth: 2 } : undefined}>
             <Row style={{ justifyContent: 'space-between' }}>
               <T bold style={{ flex: 1 }}>{g.title}</T>
               <T size={12} muted>{Math.round((g.current_amount / g.target_amount) * 100)}%</T>

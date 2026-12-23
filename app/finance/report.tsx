@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { ChevronLeft, ChevronRight } from 'lucide-react-native';
-import { Card, Columns, Empty, Progress, Row, Screen, T } from '../../src/modules/ui';
+import { ChevronLeft, ChevronRight } from '../../src/modules/ui/icons';
+import { Card, Columns, Empty, Grow, Progress, Row, Screen, T } from '../../src/modules/ui';
 import { useTheme } from '../../src/constants/theme';
 import { useFinance } from '../../src/services/financeData';
 import { monthKey, monthSummary, shiftMonth } from '../../src/lib/finance';
@@ -64,7 +64,7 @@ export default function Report() {
           {trend.map((t, i) => (
             <View key={i} style={{ flex: 1, alignItems: 'center', gap: 4 }}>
               <T size={10} muted numberOfLines={1}>{t.value ? (t.value >= 1e6 ? `${(t.value / 1e6).toFixed(1)}jt` : `${Math.round(t.value / 1e3)}rb`) : ''}</T>
-              <View style={{ width: '70%', height: Math.max(2, (t.value / max) * 110), borderRadius: 4, backgroundColor: i === 5 ? c.primary : c.border }} />
+              <Grow key={`${offset}-${t.value}`} axis="y" delay={150 + i * 50} style={{ width: '70%', height: Math.max(2, (t.value / max) * 110), borderRadius: Math.min(8, c.control), backgroundColor: i === 5 ? c.primary : c.dark ? c.border : `${c.primary}40` }} />
               <T size={11} muted>{t.label}</T>
             </View>
           ))}

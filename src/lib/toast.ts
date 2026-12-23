@@ -1,38 +1,20 @@
-import { Platform, Alert } from 'react-native';
-import { toast as sonnerToast } from 'sonner-native';
+import { create } from 'zustand';
+
+export type ToastData = { id: number; kind: 'success' | 'error' | 'info'; message: string; undo?: () => Promise<unknown> | unknown };
+
+/** `sheets`: jumlah pop up terbuka. `version`: naik saat data berubah lewat Urungkan. */
+export const useToast = create<{ current: ToastData | null; sheets: number; version: number }>(() => ({ current: null, sheets: 0, version: 0 }));
+
+let seq = 0;
+const show = (kind: ToastData['kind'], message: string, undo?: ToastData['undo']) => useToast.setState({ current: { id: ++seq, kind, message, undo } });
 
 export const toast = {
-  success: (msg: string) => {
-    if (Platform.OS === 'web') {
-      Alert.alert('Sukses', msg);
-    } else {
-      try {
-        sonnerToast.success(msg);
-      } catch (e) {
-        Alert.alert('Sukses', msg);
-      }
-    }
-  },
-  error: (msg: string) => {
-    if (Platform.OS === 'web') {
-      Alert.alert('Error', msg);
-    } else {
-      try {
-        sonnerToast.error(msg);
-      } catch (e) {
-        Alert.alert('Error', msg);
-      }
-    }
-  },
-  info: (msg: string) => {
-    if (Platform.OS === 'web') {
-      Alert.alert('Info', msg);
-    } else {
-      try {
-        sonnerToast.info(msg);
-      } catch (e) {
-        Alert.alert('Info', msg);
-      }
-    }
-  }
+  success: (message: string) => show('success', message),
+  error: (message: string) => show('error', message),
+  info: (message: string) => show('info', message),
+  /** Berhasil disimpan, dengan tombol Urungkan. */
+  saved: (message: string, undo: NonNullable<ToastData['undo']>) => show('success', message, undo),
 };
+
+export const closeToast = () => useToast.setState({ current: null });
+export const dataChanged = () => useToast.setState((s) => ({ version: s.version + 1 }));

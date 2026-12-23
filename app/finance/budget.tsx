@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { useLocalSearchParams } from 'expo-router';
+import { confirm } from '../../src/lib/confirm';
 import { Pressable, View } from 'react-native';
 import { Button, Card, Chips, Empty, MoneyInput, Progress, Row, Screen, Sheet, T, toOptions } from '../../src/modules/ui';
 import { useTheme } from '../../src/constants/theme';
@@ -7,9 +9,11 @@ import { removeRow, saveRow } from '../../src/services/localDb';
 import { flushToSupabase } from '../../src/services/syncQueue';
 import { monthKey, monthSummary } from '../../src/lib/finance';
 import { EXPENSE_CATEGORIES, rupiah } from '../../src/lib/format';
+import { toast } from '../../src/lib/toast';
 
 export default function BudgetScreen() {
   const c = useTheme();
+  const { focus } = useLocalSearchParams<{ focus?: string }>();
   const { data, reload } = useFinance();
   const [editing, setEditing] = useState<{ category: string; amount: number } | null>(null);
   const spent = monthSummary(data?.txs ?? [], monthKey(new Date())).byCategory;
@@ -28,7 +32,7 @@ export default function BudgetScreen() {
           const used = spent[b.category] ?? 0;
           const ratio = used / b.amount;
           return (
-            <Pressable key={b.id} onPress={() => setEditing({ category: b.category, amount: b.amount })} style={{ gap: 6 }}>
+            <Pressable key={b.id} onPress={() => setEditing({ category: b.category, amount: b.amount })} style={{ gap: 6, padding: 8, borderRadius: 10, backgroundColor: focus === b.id ? `${c.primary}26` : 'transparent' }}>
               <Row style={{ justifyContent: 'space-between' }}>
                 <T bold>{b.category}</T>
                 <T size={12} muted>{rupiah(used)} / {rupiah(b.amount)}</T>
@@ -50,10 +54,15 @@ export default function BudgetScreen() {
             <Chips options={toOptions(EXPENSE_CATEGORIES)} value={editing.category} onChange={(category) => setEditing({ category, amount: data?.budgets.find((b) => b.category === category)?.amount ?? editing.amount })} />
             <MoneyInput label="Batas per bulan (Rp)" value={editing.amount} onChange={(amount) => setEditing({ ...editing, amount })} />
             <Button label="Simpan" disabled={editing.amount <= 0} onPress={async () => {
-              await saveRow('budgets', { id: `budget-${editing.category}`, category: editing.category, amount: editing.amount });
+              const id = `budget-${editing.category}`;
+              const before = data?.budgets.find((b) => b.id === id);
+              await saveRow('budgets', { id, category: editing.category, amount: editing.amount });
+              toast.saved(`Budget ${editing.category} berhasil tersimpan.`, () =>
+                before ? saveRow('budgets', { id, category: before.category, amount: before.amount }) : removeRow('budgets', id),
+              );
               done();
             }} />
-            {existing && <Button label="Hapus budget" variant="danger" onPress={async () => { await removeRow('budgets', existing.id); done(); }} />}
+            {existing && <Button label="Hapus budget" variant="danger" onPress={() => confirm('Hapus budget?', `Batas bulanan ${existing.category} akan dihapus.`, async () => { await removeRow('budgets', existing.id); done(); })} />}
           </>
         )}
       </Sheet>

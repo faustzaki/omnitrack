@@ -1,4 +1,5 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { useToast } from '../lib/toast';
 import { useFocusEffect } from '@react-navigation/native';
 import { getGrabLogsByUser, getSavingGoalsWithCurrentAmount, getSavingRecordsByUser, getTransactionsByUser, listRows } from './localDb';
 import { DEFAULT_WALLET_ID, walletBalances } from '../lib/finance';
@@ -38,6 +39,10 @@ export function useFinance() {
       console.error('Failed to load finance data:', error);
     }
   }, []);
+  const version = useToast((s) => s.version);
+  useEffect(() => {
+    if (version) reload();
+  }, [version, reload]);
   useFocusEffect(
     useCallback(() => {
       reload();

@@ -1,12 +1,21 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import * as SecureStore from 'expo-secure-store';
+import { Platform } from 'react-native';
+import type { ThemeId } from '../constants/theme';
 
 interface SettingsState {
   loadingAnimation: boolean;
   userName: string;
   customLogo: string | null;
   themeMode: 'system' | 'light' | 'dark';
+  themeId: ThemeId;
+  motion: boolean;
+  /** 'lengkap': sidebar/bar menu; 'ringkas': menu lewat pop up. */
+  layout: 'lengkap' | 'ringkas';
+  chatSession: string;
+  /** Id notifikasi yang sudah dibaca. */
+  readNotifs: string[];
   autoAdvice: boolean;
   dailyTarget: number;
   grabTarget: number;
@@ -16,12 +25,28 @@ interface SettingsState {
   setUserName: (name: string) => void;
   setCustomLogo: (logo: string | null) => void;
   setThemeMode: (mode: 'system' | 'light' | 'dark') => void;
+  setThemeId: (id: ThemeId) => void;
+  setMotion: (enabled: boolean) => void;
+  setLayout: (layout: 'lengkap' | 'ringkas') => void;
+  setChatSession: (id: string) => void;
+  markRead: (ids: string[]) => void;
   setAutoAdvice: (enabled: boolean) => void;
   setDailyTarget: (target: number) => void;
   setGrabTarget: (target: number) => void;
   setHapticEnabled: (enabled: boolean) => void;
   setAiPersonality: (personality: 'bijak' | 'galak' | 'sarkastik' | 'curhat') => void;
 }
+
+// SecureStore tidak ada di browser, jadi web memakai localStorage.
+const webStorage = {
+  getItem: (name: string) => (typeof localStorage === 'undefined' ? null : localStorage.getItem(name)),
+  setItem: (name: string, value: string) => {
+    if (typeof localStorage !== 'undefined') localStorage.setItem(name, value);
+  },
+  removeItem: (name: string) => {
+    if (typeof localStorage !== 'undefined') localStorage.removeItem(name);
+  },
+};
 
 // Custom storage using SecureStore
 const secureStorage = {
@@ -55,6 +80,11 @@ export const useSettingsStore = create<SettingsState>()(
       userName: '',
       customLogo: null,
       themeMode: 'system',
+      themeId: 'bifrost',
+      motion: true,
+      layout: 'lengkap',
+      chatSession: 'default',
+      readNotifs: [],
       autoAdvice: true,
       dailyTarget: 100000,
       grabTarget: 150000,
@@ -64,6 +94,12 @@ export const useSettingsStore = create<SettingsState>()(
       setUserName: (userName) => set({ userName }),
       setCustomLogo: (customLogo) => set({ customLogo }),
       setThemeMode: (themeMode) => set({ themeMode }),
+      setThemeId: (themeId) => set({ themeId }),
+      setMotion: (motion) => set({ motion }),
+      setLayout: (layout) => set({ layout }),
+      setChatSession: (chatSession) => set({ chatSession }),
+      // Dibatasi karena SecureStore hanya muat data kecil.
+      markRead: (ids) => set((s) => ({ readNotifs: [...new Set([...ids, ...s.readNotifs])].slice(0, 40) })),
       setAutoAdvice: (autoAdvice) => set({ autoAdvice }),
       setDailyTarget: (dailyTarget) => set({ dailyTarget }),
       setGrabTarget: (grabTarget) => set({ grabTarget }),
@@ -72,7 +108,7 @@ export const useSettingsStore = create<SettingsState>()(
     }),
     {
       name: 'app-settings',
-      storage: createJSONStorage(() => secureStorage),
+      storage: createJSONStorage(() => (Platform.OS === 'web' ? webStorage : secureStorage)),
     }
   )
 );

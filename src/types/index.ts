@@ -139,6 +139,7 @@ export interface ChatMessage {
 }
 
 export interface InsertChatMessagePayload {
+  session_id?: string;
   id: string;
   sender: 'user' | 'ai';
   text: string;

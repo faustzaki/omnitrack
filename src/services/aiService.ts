@@ -6,7 +6,15 @@ import { retryWithBackoff, HttpError } from './networkUtils';
 import { useSettingsStore } from '../stores/settingsStore';
 
 const GEMINI_API_KEY = process.env.EXPO_PUBLIC_GEMINI_API_KEY || '';
-const GEMINI_URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${GEMINI_API_KEY}`;
+const GEMINI_URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent`;
+const GEMINI_HEADERS = { 'Content-Type': 'application/json', 'x-goog-api-key': GEMINI_API_KEY };
+
+function geminiMessage(status: number) {
+  if (status === 402) return 'Saldo prabayar Gemini habis. Isi saldo di AI Studio atau ganti API key di file .env.';
+  if (status === 400 || status === 401 || status === 403) return 'API key Gemini ditolak. Periksa EXPO_PUBLIC_GEMINI_API_KEY di file .env.';
+  if (status === 429) return 'Kuota Gemini sedang habis. Coba lagi beberapa saat.';
+  return `Gemini sedang bermasalah (${status}). Coba lagi.`;
+}
 
 // Generator Instruksi Sistem Dinamis
 const getSystemInstruction = (personality: 'bijak' | 'galak' | 'sarkastik' | 'curhat') => {
@@ -82,6 +90,7 @@ async function buildFinancialContext(): Promise<string> {
 export interface SendMessagePayload {
   text: string;
   base64Image?: string; // Format: 'data:image/jpeg;base64,...'
+  sessionId?: string;
 }
 
 interface GeminiMessagePart {
@@ -109,7 +118,7 @@ export async function sendMessageToGemini(payload: SendMessagePayload): Promise<
   const financialContext = await buildFinancialContext();
 
   // 2. Ambil 6 riwayat chat terakhir (Sliding Window) untuk hemat token
-  const historyRaw = await getChatHistory(6);
+  const historyRaw = await getChatHistory(6, payload.sessionId);
   // getChatHistory returns DESC (newest first). Reverse it to ASC for Gemini.
   const history = historyRaw.reverse();
 
@@ -159,9 +168,7 @@ export async function sendMessageToGemini(payload: SendMessagePayload): Promise<
     async () => {
       const res = await fetch(GEMINI_URL, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers: GEMINI_HEADERS,
         body: JSON.stringify({
           systemInstruction: {
             parts: [{ text: getSystemInstruction(useSettingsStore.getState().aiPersonality) }]
@@ -170,22 +177,7 @@ export async function sendMessageToGemini(payload: SendMessagePayload): Promise<
         }),
       });
 
-      if (!res.ok) {
-        const errData = await res.text();
-
-        // 403 bukan error sementara — langsung gagalkan tanpa retry
-        if (res.status === 403) {
-          throw new Error(
-            'API Key tidak valid atau tidak punya akses. Periksa kembali EXPO_PUBLIC_GEMINI_API_KEY di file .env'
-          );
-        }
-
-        // Lempar HttpError dengan status agar retryWithBackoff mengenali 429/503
-        throw new HttpError(
-          `Gemini Error (${res.status}): ${errData}`,
-          res.status
-        );
-      }
+      if (!res.ok) throw new HttpError(geminiMessage(res.status), res.status);
 
       return res;
     },
@@ -209,14 +201,14 @@ async function generateJson(parts: GeminiMessagePart[], system: string): Promise
     async () => {
       const r = await fetch(GEMINI_URL, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: GEMINI_HEADERS,
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: system }] },
           contents: [{ role: 'user', parts }],
           generationConfig: { responseMimeType: 'application/json' },
         }),
       });
-      if (!r.ok) throw new HttpError(`Gemini Error (${r.status})`, r.status);
+      if (!r.ok) throw new HttpError(geminiMessage(r.status), r.status);
       return r;
     },
     { maxRetries: 2, initialDelayMs: 2000, retryOnStatus: [429, 503] },

@@ -170,6 +170,12 @@ export async function initDB(): Promise<void> {
       // Column might already exist, ignore error
     }
 
+    try {
+      await db.execAsync(`ALTER TABLE chat_history ADD COLUMN session_id TEXT;`);
+    } catch (e) {
+      // Column might already exist, ignore error
+    }
+
     const sync = `synced INTEGER DEFAULT 0, sync_action TEXT DEFAULT 'INSERT', created_at TEXT DEFAULT (datetime('now'))`;
     await db.execAsync(`
       CREATE TABLE IF NOT EXISTS wallets (
@@ -527,6 +533,11 @@ export async function getSavingRecordsByUser(userId: string): Promise<SavingReco
   }
 }
 
+export async function deleteSavingRecord(id: string): Promise<void> {
+  const db = await getDb();
+  await db.runAsync(`UPDATE saving_records SET sync_action = 'DELETE', synced = 0 WHERE id = ?`, [id]);
+}
+
 export async function deleteSavingGoal(id: string): Promise<void> {
   try {
     const db = await getDb();
@@ -683,8 +694,8 @@ export async function insertChatMessage(
     const db = await getDb();
     const createdAt = new Date().toISOString();
     await db.runAsync(
-      `INSERT INTO chat_history (id, sender, text, image_uri, is_preview, preview_data, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO chat_history (id, sender, text, image_uri, is_preview, preview_data, created_at, session_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         payload.id,
         payload.sender,
@@ -693,6 +704,7 @@ export async function insertChatMessage(
         payload.is_preview ? 1 : 0,
         payload.preview_data ?? null,
         createdAt,
+        payload.session_id ?? 'default',
       ],
     );
   } catch (error: unknown) {
@@ -701,14 +713,14 @@ export async function insertChatMessage(
   }
 }
 
-export async function getChatHistory(limit: number = 50): Promise<ChatMessage[]> {
+export async function getChatHistory(limit: number = 50, session?: string): Promise<ChatMessage[]> {
   try {
     const db = await getDb();
     // Order by created_at DESC to get newest, but we might want them in ASC order later
     // The query returns descending, UI can reverse it
     const rows = await db.getAllAsync<ChatMessage>(
-      `SELECT * FROM chat_history ORDER BY created_at DESC LIMIT ?`,
-      [limit]
+      `SELECT * FROM chat_history ${session ? `WHERE ${SESSION} = ?` : ''} ORDER BY created_at DESC LIMIT ?`,
+      session ? [session, limit] : [limit]
     );
     return rows;
   } catch (error: unknown) {
@@ -717,10 +729,25 @@ export async function getChatHistory(limit: number = 50): Promise<ChatMessage[]>
   }
 }
 
-export async function clearChatHistory(): Promise<void> {
+// Pesan lama (sebelum ada sesi) dianggap milik sesi 'default'.
+const SESSION = `COALESCE(session_id, 'default')`;
+
+export type ChatSession = { id: string; title: string | null; last: string; total: number };
+
+export async function getChatSessions(): Promise<ChatSession[]> {
+  const db = await getDb();
+  return db.getAllAsync<ChatSession>(
+    `SELECT ${SESSION} AS id, MAX(created_at) AS last, COUNT(*) AS total,
+       (SELECT text FROM chat_history u WHERE COALESCE(u.session_id, 'default') = COALESCE(h.session_id, 'default') AND u.sender = 'user' ORDER BY u.created_at LIMIT 1) AS title
+     FROM chat_history h GROUP BY ${SESSION} ORDER BY last DESC`,
+  );
+}
+
+export async function clearChatHistory(session?: string): Promise<void> {
   try {
     const db = await getDb();
-    await db.runAsync(`DELETE FROM chat_history`);
+    if (session) await db.runAsync(`DELETE FROM chat_history WHERE ${SESSION} = ?`, [session]);
+    else await db.runAsync(`DELETE FROM chat_history`);
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Unknown delete error';
     throw new Error(`[localDb] clearChatHistory failed: ${message}`);

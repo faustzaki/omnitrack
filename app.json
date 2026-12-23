@@ -11,7 +11,7 @@
     "splash": {
       "image": "./assets/images/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#050505"
+      "backgroundColor": "#171618"
     },
     "ios": {
       "supportsTablet": true
@@ -20,7 +20,8 @@
       "package": "com.omnitrack.app",
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
-        "backgroundColor": "#050505"
+        "backgroundImage": "./assets/images/adaptive-background.png",
+        "backgroundColor": "#171618"
       },
       "permissions": [
         "android.permission.SCHEDULE_EXACT_ALARM"

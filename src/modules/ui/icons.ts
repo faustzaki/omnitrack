@@ -1,0 +1,44 @@
+// Set ikon Solar (bold duotone). Nama ekspor dibuat sama dengan yang lama.
+// Diimpor per berkas supaya ribuan ikon lain tidak ikut dibundel.
+export { ArrowLeftDownIcon as ArrowDownLeft } from '@solar-icons/react-native/bold-duotone/arrow-left-down';
+export { ArrowRightUpIcon as ArrowUpRight } from '@solar-icons/react-native/bold-duotone/arrow-right-up';
+export { Banknote2Icon as Banknote } from '@solar-icons/react-native/bold-duotone/banknote-2';
+export { BellIcon as Bell } from '@solar-icons/react-native/bold-duotone/bell';
+export { CalendarMarkIcon as CalendarClock } from '@solar-icons/react-native/bold-duotone/calendar-mark';
+export { CameraIcon as Camera } from '@solar-icons/react-native/bold-duotone/camera';
+export { Chart2Icon as ChartColumn } from '@solar-icons/react-native/bold-duotone/chart-2';
+export { CheckCircleIcon as Check } from '@solar-icons/react-native/bold-duotone/check-circle';
+export { AltArrowLeftIcon as ChevronLeft } from '@solar-icons/react-native/bold-duotone/alt-arrow-left';
+export { AltArrowRightIcon as ChevronRight } from '@solar-icons/react-native/bold-duotone/alt-arrow-right';
+export { DangerCircleIcon as CircleAlert } from '@solar-icons/react-native/bold-duotone/danger-circle';
+export { DatabaseIcon as Database } from '@solar-icons/react-native/bold-duotone/database';
+export { TestTubeIcon as FlaskConical } from '@solar-icons/react-native/bold-duotone/test-tube';
+export { HomeSmileIcon as Home } from '@solar-icons/react-native/bold-duotone/home-smile';
+export { GalleryIcon as ImageIcon } from '@solar-icons/react-native/bold-duotone/gallery';
+export { InboxIcon as Inbox } from '@solar-icons/react-native/bold-duotone/inbox';
+export { InfoCircleIcon as Info } from '@solar-icons/react-native/bold-duotone/info-circle';
+export { BankIcon as Landmark } from '@solar-icons/react-native/bold-duotone/bank';
+export { Widget5Icon as LayoutGrid } from '@solar-icons/react-native/bold-duotone/widget-5';
+export { ChecklistMinimalisticIcon as List } from '@solar-icons/react-native/bold-duotone/checklist-minimalistic';
+export { ChatRoundDotsIcon as MessagesSquare } from '@solar-icons/react-native/bold-duotone/chat-round-dots';
+export { PaletteRoundIcon as Palette } from '@solar-icons/react-native/bold-duotone/palette-round';
+export { PenNewSquareIcon as PencilLine } from '@solar-icons/react-native/bold-duotone/pen-new-square';
+export { MoneyBagIcon as PiggyBank } from '@solar-icons/react-native/bold-duotone/money-bag';
+export { AddCircleIcon as Plus } from '@solar-icons/react-native/bold-duotone/add-circle';
+export { RepeatIcon as Repeat } from '@solar-icons/react-native/bold-duotone/repeat';
+export { PlaneIcon as Send } from '@solar-icons/react-native/bold-duotone/plane';
+export { SettingsIcon as Settings } from '@solar-icons/react-native/bold-duotone/settings';
+export { Smartphone2Icon as Smartphone } from '@solar-icons/react-native/bold-duotone/smartphone-2';
+export { StarsIcon as Sparkles } from '@solar-icons/react-native/bold-duotone/stars';
+export { TargetIcon as Target } from '@solar-icons/react-native/bold-duotone/target';
+export { TrashBinTrashIcon as Trash2 } from '@solar-icons/react-native/bold-duotone/trash-bin-trash';
+export { GraphUpIcon as TrendingUp } from '@solar-icons/react-native/bold-duotone/graph-up';
+export { DangerTriangleIcon as TriangleAlert } from '@solar-icons/react-native/bold-duotone/danger-triangle';
+export { UserRoundedIcon as User } from '@solar-icons/react-native/bold-duotone/user-rounded';
+export { WalletIcon as Wallet } from '@solar-icons/react-native/bold-duotone/wallet';
+export { WalletIcon as WalletIcon } from '@solar-icons/react-native/bold-duotone/wallet';
+// Tanda plus di dalam tombol bulat cukup garisnya saja.
+export { AddIcon as PlusBare } from '@solar-icons/react-native/bold/add';
+export { Tuning2Icon as SlidersHorizontal } from '@solar-icons/react-native/bold-duotone/tuning-2';
+export type { Icon as LucideIcon } from '@solar-icons/react-native/lib/types';
+export { GalleryIcon as Image } from '@solar-icons/react-native/bold-duotone/gallery';
