@@ -1,38 +1,46 @@
 // app/(tabs)/index.tsx
 import React, { useState, useCallback, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, ScrollView, TextInput, TouchableOpacity, Animated, KeyboardAvoidingView, Platform, Modal } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform, Modal, Image } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
-import { Plus, CheckCircle2, Circle, TrendingUp, TrendingDown, Wallet, Bike, Trash2, Calendar, Banknote, Settings } from 'lucide-react-native';
+import { Plus, CheckCircle2, Circle, TrendingUp, TrendingDown, Wallet, Trash2, Calendar, Banknote, Settings, ChevronDown, ChevronUp, Clock, Flag, Repeat } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
-import { BlurView } from 'expo-blur';
+import Svg, { Ellipse, Path } from 'react-native-svg';
 import DateTimePicker from '@react-native-community/datetimepicker';
-import Reanimated, { LinearTransition } from 'react-native-reanimated';
 import NetInfo from '@react-native-community/netinfo';
-import { MotiView, AnimatePresence } from 'moti';
-import { MotiPressable } from 'moti/interactions';
 
 import { useSettingsStore } from '../../src/stores/settingsStore';
 import { useRouter } from 'expo-router';
 
 import { GlassCard } from '../../src/modules/shared/GlassCard';
 import { BudgetAlert } from '../../src/modules/finance/BudgetAlert';
-import { WeeklyChart } from '../../src/modules/grab/WeeklyChart';
+import { CashflowChart } from '../../src/modules/finance/CashflowChart';
 import { toast } from '../../src/lib/toast';
-import { getTransactionsByUser, getGrabLogsByUser, getTasksByUser, insertTask, updateTaskStatus, deleteTask, updateTaskExpiresAt, getSavingGoalsByUser, getSavingRecordsByUser, insertSavingRecord, deleteSavingGoal } from '../../src/services/localDb';
-import type { Transaction, GrabLog, TaskRow, SavingGoal, SavingRecord } from '../../src/types';
+import { getTransactionsByUser, getTasksByUser, insertTask, updateTaskStatus, deleteTask, updateTaskExpiresAt, updateTaskDetails, getSavingGoalsByUser, getSavingRecordsByUser, insertSavingRecord, deleteSavingGoal, calculateNextDueDate } from '../../src/services/localDb';
+import type { Transaction, TaskRow, SavingGoal, SavingRecord, TaskPriority, TaskReminderType, TaskRepeatType } from '../../src/types';
 import theme, { useThemeColors } from '../../src/constants/theme';
-import { OmniTrackLogo, OmniTrackTypo } from '../../src/modules/shared/BrandAssets';
+import { OmniTrackLogo } from '../../src/modules/shared/BrandAssets';
 import { syncSavingReminders, scheduleTaskAlarm, cancelTaskAlarm, notifyTaskCreated } from '../../src/services/notificationService';
 
 
 
 type ActivityItem = 
   | { type: 'transaction'; data: Transaction }
-  | { type: 'grab'; data: GrabLog }
   | { type: 'saving'; data: SavingRecord & { goal_title: string } };
 
 const pad = (n: number) => n.toString().padStart(2, '0');
+
+// Orbit wheel geometry — elips 30° dengan gap kanan-atas, ngikut mark
+const ORBIT_SIZE = 240;
+const ORBIT_C = ORBIT_SIZE / 2;
+const ORBIT_RX = 96;
+const ORBIT_RY = 76;
+
+const formatCustomDate = (date: Date) => {
+  const days = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Ags', 'Sep', 'Okt', 'Nov', 'Des'];
+  return `${days[date.getDay()]}, ${date.getDate()} ${months[date.getMonth()]} ${date.getFullYear()} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+};
 
 const formatRupiah = (val: number | string) => {
   if (!val && val !== 0) return '';
@@ -69,51 +77,16 @@ function formatRelativeTime(dateString: string) {
 
 
 
-const Skeleton = ({ width, height, borderRadius = theme.radius.md, style }: any) => {
-  const opacity = useRef(new Animated.Value(0.3)).current;
+// Static placeholder — the old shimmer looped Animated.timing forever while loading.
+const Skeleton = ({ width, height, borderRadius = theme.radius.md, style }: any) => (
+  <View style={[{ width, height, borderRadius, backgroundColor: 'rgba(245, 240, 220, 0.06)' }, style]} />
+);
 
-  useEffect(() => {
-    Animated.loop(
-      Animated.sequence([
-        Animated.timing(opacity, { toValue: 0.6, duration: 800, useNativeDriver: true }),
-        Animated.timing(opacity, { toValue: 0.3, duration: 800, useNativeDriver: true })
-      ])
-    ).start();
-  }, []);
-
-  return (
-    <Animated.View style={[{ width, height, borderRadius, backgroundColor: 'rgba(255,255,255,0.1)', opacity }, style]} />
-  );
-};
-
-const AnimatedNumber = ({ value, style }: { value: number, style?: any }) => {
-  const [displayValue, setDisplayValue] = useState(0);
-
-  useEffect(() => {
-    let startTimestamp: number | null = null;
-    const duration = 1200;
-    const startValue = displayValue;
-
-    const step = (timestamp: number) => {
-      if (!startTimestamp) startTimestamp = timestamp;
-      const progress = Math.min((timestamp - startTimestamp) / duration, 1);
-      const ease = progress === 1 ? 1 : 1 - Math.pow(2, -10 * progress);
-      setDisplayValue(Math.floor(startValue + (value - startValue) * ease));
-      if (progress < 1) {
-        requestAnimationFrame(step);
-      }
-    };
-    requestAnimationFrame(step);
-  }, [value]);
-
-  return <Text style={style}>Rp {displayValue.toLocaleString('id-ID')}</Text>;
-};
-
-/**
- * Penanda sesi: animasi dashboard hanya berjalan sekali saat initial load.
- * Variabel module-level ini bertahan antar navigasi, tapi reset saat app restart.
- */
-let hasPlayedInitialAnimation = false;
+// Plain text. The old version drove requestAnimationFrame for 1.2s per number and
+// re-rendered the dashboard every frame.
+const AnimatedNumber = ({ value, style }: { value: number, style?: any }) => (
+  <Text style={style}>Rp {value.toLocaleString('id-ID')}</Text>
+);
 
 export default function DashboardScreen() {
   const router = useRouter();
@@ -121,19 +94,17 @@ export default function DashboardScreen() {
   const colors = useThemeColors();
   const styles = getStyles(colors);
   const [isLoading, setIsLoading] = useState(true);
-  const [shouldAnimate, setShouldAnimate] = useState(false);
   
 
   const [saldoBersih, setSaldoBersih] = useState(0);
   const [dailyExpense, setDailyExpense] = useState(0);
   const [totalIncome, setTotalIncome] = useState(0);
   const [totalExpense, setTotalExpense] = useState(0);
-  const [totalGrabProfit, setTotalGrabProfit] = useState(0);
   const [isTargetModalVisible, setIsTargetModalVisible] = useState(false);
   const [tempTarget, setTempTarget] = useState('100000');
   const [recentActivities, setRecentActivities] = useState<ActivityItem[]>([]);
   const [tasks, setTasks] = useState<TaskRow[]>([]);
-  const [grabLogs, setGrabLogs] = useState<GrabLog[]>([]);
+  const [allTransactions, setAllTransactions] = useState<Transaction[]>([]);
   const [savingGoals, setSavingGoals] = useState<(SavingGoal & { current_amount: number })[]>([]);
   const [totalSavings, setTotalSavings] = useState(0);
   const [isAddSavingModalVisible, setIsAddSavingModalVisible] = useState(false);
@@ -143,12 +114,13 @@ export default function DashboardScreen() {
   const [savingRecords, setSavingRecords] = useState<SavingRecord[]>([]);
   const [isHistoryModalVisible, setIsHistoryModalVisible] = useState(false);
   const [historyGoalId, setHistoryGoalId] = useState<string | null>(null);
-  const [taskExpiresAt, setTaskExpiresAt] = useState<Date | null>(null);
+  const [taskDueDate, setTaskDueDate] = useState<Date | null>(null);
   const [showTaskDatePicker, setShowTaskDatePicker] = useState(false);
-  const [showTaskTimePicker, setShowTaskTimePicker] = useState(false);
+  const [isTaskModalVisible, setIsTaskModalVisible] = useState(false);
   const [syncStatus, setSyncStatus] = useState<'Synced' | 'Syncing...' | 'Offline Mode' | 'Pending Queue'>('Synced');
   const [savingReminderMsg, setSavingReminderMsg] = useState<string | null>(null);
   const [goalToDelete, setGoalToDelete] = useState<string | null>(null);
+  const [activeSegment, setActiveSegment] = useState<'flow' | 'goals' | 'activity' | 'tasks'>('flow');
 
   useEffect(() => {
     const unsubscribe = NetInfo.addEventListener((state) => {
@@ -170,20 +142,10 @@ export default function DashboardScreen() {
     };
   }, []);
 
-  useEffect(() => {
-    if (shouldAnimate) {
-      const timer = setTimeout(() => {
-        setShouldAnimate(false);
-      }, 1000); // Tunggu animasi selesai
-      return () => clearTimeout(timer);
-    }
-  }, [shouldAnimate]);
-
   const fetchDashboardData = useCallback(async () => {
     try {
 
       let transactions: Transaction[] = [];
-      let grabLogs: GrabLog[] = [];
       let fetchedTasks: TaskRow[] = [];
       let fetchedSavingGoals: SavingGoal[] = [];
       let fetchedSavingRecords: SavingRecord[] = [];
@@ -192,12 +154,6 @@ export default function DashboardScreen() {
         transactions = await getTransactionsByUser('default-user');
       } catch (e) {
         console.error('Error fetching transactions:', e);
-      }
-
-      try {
-        grabLogs = await getGrabLogsByUser('default-user');
-      } catch (e) {
-        console.error('Error fetching grab logs:', e);
       }
 
       try {
@@ -216,7 +172,7 @@ export default function DashboardScreen() {
       if (!isMounted.current) return;
 
       setTasks(fetchedTasks);
-      setGrabLogs(grabLogs);
+      setAllTransactions(transactions);
 
       let sumSavings = 0;
       const goalsWithAmount = fetchedSavingGoals.map(goal => {
@@ -273,16 +229,10 @@ export default function DashboardScreen() {
         }
       });
 
-      let currentTotalGrabProfit = 0;
-      grabLogs.forEach(g => {
-        currentTotalGrabProfit += g.total_profit;
-      });
-
-      setSaldoBersih(currentTotalIncome - currentTotalExpense + currentTotalGrabProfit - sumSavings);
+      setSaldoBersih(currentTotalIncome - currentTotalExpense - sumSavings);
       setDailyExpense(todayExpense);
       setTotalIncome(currentTotalIncome);
       setTotalExpense(currentTotalExpense);
-      setTotalGrabProfit(currentTotalGrabProfit);
 
       // Combine for recent activity
       const savingActivityMap = fetchedSavingRecords.map(r => {
@@ -295,7 +245,6 @@ export default function DashboardScreen() {
 
       const activities: ActivityItem[] = [
         ...transactions.map(t => ({ type: 'transaction' as const, data: t })),
-        ...grabLogs.map(g => ({ type: 'grab' as const, data: g })),
         ...savingActivityMap
       ];
 
@@ -319,11 +268,6 @@ export default function DashboardScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      // Animasi hanya berjalan saat initial load (pertama kali app dibuka)
-      if (!hasPlayedInitialAnimation) {
-        hasPlayedInitialAnimation = true;
-        setShouldAnimate(true);
-      }
       fetchDashboardData();
     }, [fetchDashboardData])
   );
@@ -369,16 +313,51 @@ export default function DashboardScreen() {
     }
   };
 
-  const addTask = async () => {
-    if (!newTaskText.trim()) return;
+  const openNewTaskModal = () => {
+    setNewTaskText('');
+    setTaskDueDate(null);
+    setIsTaskModalVisible(true);
+  };
+
+  const openEditTaskModal = (task: TaskRow) => {
+    router.push({ pathname: '/tasks/editor', params: { mode: 'edit', id: task.id } });
+  };
+
+  const openFullEditorFromQuickAdd = () => {
+    setIsTaskModalVisible(false);
+    const dueDateStr = taskDueDate ? taskDueDate.toISOString().split('T')[0] : '';
+    router.push({ pathname: '/tasks/editor', params: { mode: 'create', title: newTaskText, dueDate: dueDateStr } });
+  };
+
+  const quickSaveTaskForm = async () => {
+    if (!newTaskText.trim()) {
+      toast.error('Gagal! Judul tugas wajib diisi.');
+      return;
+    }
+    
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     
+    const dueDateStr = taskDueDate ? taskDueDate.toISOString().split('T')[0] : null;
+
+    // Add new (Quick Add defaults)
+    const newId = Date.now().toString();
     const payload = {
-      id: Date.now().toString(),
+      id: newId,
       user_id: 'default-user',
       title: newTaskText,
       is_completed: false,
-      expires_at: taskExpiresAt ? taskExpiresAt.toISOString() : null
+      notes: null,
+      due_date: dueDateStr,
+      due_time: null,
+      priority: 'medium' as TaskPriority,
+      reminder_type: 'none' as TaskReminderType,
+      repeat_type: 'none' as TaskRepeatType,
+      repeat_custom_config: null,
+      expires_at: null,
+      reminder_advance: null,
+      completed_at: null,
+      series_id: newId,
+      source_task_id: null
     };
 
     // Optimistic UI update
@@ -388,69 +367,83 @@ export default function DashboardScreen() {
       sync_action: 'INSERT', 
       created_at: new Date().toISOString() 
     } as TaskRow, ...prev]);
-    setNewTaskText('');
-    setTaskExpiresAt(null);
 
     try {
-      await insertTask(payload);
+      await insertTask(payload as any);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      toast.success('Berhasil! Tugas ditambahkan');
-      
-      // Trigger instant push notification confirmation
-      notifyTaskCreated(payload.title, taskExpiresAt);
-
-      if (taskExpiresAt) {
-        scheduleTaskAlarm(payload.id, payload.title, taskExpiresAt);
-      }
+      toast.success('Berhasil! Tugas cepat ditambahkan');
+      scheduleTaskAlarm(payload as TaskRow);
     } catch (error) {
       console.error('Failed to save task:', error);
       fetchDashboardData(); // Revert on failure
     }
+    
+    setIsTaskModalVisible(false);
   };
 
   const toggleTask = async (id: string, currentStatus: boolean) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     
-    // Optimistic UI update
-    setTasks(prev => prev.map(t => t.id === id ? { ...t, is_completed: !currentStatus } : t));
-    
-    try {
-      await updateTaskStatus(id, !currentStatus);
-      const task = tasks.find(t => t.id === id);
-      if (!currentStatus) { // Marked as completed
-        cancelTaskAlarm(id);
-      } else if (task && task.expires_at) { // Marked as incomplete, reschedule if it has expiry
-        scheduleTaskAlarm(id, task.title, new Date(task.expires_at));
-      }
-    } catch (error) {
-      console.error('Failed to update task:', error);
-      fetchDashboardData();
-    }
-  };
+    const now = new Date().toISOString();
+    const task = tasks.find(t => t.id === id);
+    if (!task) return;
 
-  const extendTask = async (id: string, currentExpiresAt: string, amount: number, unit: 'day' | 'hour') => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    const date = new Date(currentExpiresAt);
-    if (unit === 'day') {
-      date.setDate(date.getDate() + amount);
-    } else if (unit === 'hour') {
-      date.setHours(date.getHours() + amount);
-    }
-    
-    const newExpiresAt = date.toISOString();
-    
-    // Optimistic UI update
-    setTasks(prev => prev.map(t => t.id === id ? { ...t, expires_at: newExpiresAt } : t));
-    
-    try {
-      await updateTaskExpiresAt(id, newExpiresAt);
-      const task = tasks.find(t => t.id === id);
-      if (task && !task.is_completed) {
-        scheduleTaskAlarm(id, task.title, date);
+    const willBeCompleted = !currentStatus;
+
+    if (willBeCompleted && task.repeat_type && task.repeat_type !== 'none' && task.due_date) {
+      // SPAWNING LOGIC for recurring tasks
+      // 1. Mark current as completed
+      const updatedCurrentTask = { ...task, is_completed: true, completed_at: now };
+      
+      // 2. Spawn next occurrence
+      const nextDueDateStr = calculateNextDueDate(task.due_date, task.repeat_type as TaskRepeatType, task.repeat_custom_config);
+      const newTaskId = Date.now().toString();
+      const nextTask = {
+        ...task,
+        id: newTaskId,
+        is_completed: false,
+        completed_at: null,
+        due_date: nextDueDateStr,
+        created_at: now,
+        updated_at: now,
+        source_task_id: task.id,
+        series_id: task.series_id || task.id, // ensure series_id is set
+        synced: 0,
+        sync_action: 'INSERT' as const
+      };
+
+      // Optimistic UI
+      setTasks(prev => {
+        const filtered = prev.map(t => t.id === id ? updatedCurrentTask : t);
+        return [nextTask as TaskRow, ...filtered];
+      });
+
+      try {
+        // Execute DB updates
+        await updateTaskStatus(id, true);
+        await insertTask(nextTask);
+        cancelTaskAlarm(id);
+        scheduleTaskAlarm(nextTask as TaskRow);
+        toast.success(`Selesai! Tugas baru dijadwalkan ke ${nextDueDateStr}`);
+      } catch (error) {
+        console.error('Failed to complete recurring task:', error);
+        fetchDashboardData();
       }
-    } catch (error) {
-      console.error('Failed to extend task:', error);
-      fetchDashboardData();
+    } else {
+      // Standard completion logic for non-recurring or incomplete recurring tasks
+      setTasks(prev => prev.map(t => t.id === id ? { ...t, is_completed: willBeCompleted, completed_at: willBeCompleted ? now : null } : t));
+      
+      try {
+        await updateTaskStatus(id, willBeCompleted);
+        if (willBeCompleted) {
+          cancelTaskAlarm(id);
+        } else {
+          scheduleTaskAlarm(task);
+        }
+      } catch (error) {
+        console.error('Failed to update task:', error);
+        fetchDashboardData();
+      }
     }
   };
 
@@ -467,6 +460,7 @@ export default function DashboardScreen() {
       console.error('Failed to delete task:', error);
       fetchDashboardData();
     }
+    setIsTaskModalVisible(false);
   };
 
   return (
@@ -476,28 +470,32 @@ export default function DashboardScreen() {
 
       {/* Background Blobs */}
       <LinearGradient
-        colors={['rgba(68, 138, 255, 0.15)', 'transparent']}
+        colors={[colors.VIOLET_WASH, 'transparent']}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
         style={styles.bgBlobTop}
       />
-      <LinearGradient
-        colors={['rgba(0, 230, 118, 0.1)', 'transparent']}
-        style={styles.bgBlobBottom}
-      />
+      {/* one glow per screen, per UI_UX.md §5 — the lime blob competed with the AMAN card */}
+
 
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={{ flex: 1 }}
       >
         <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        {/* HEADER */}
+        {/* BRAND BAND */}
         <View style={styles.header}>
           <View style={styles.headerTitleRow}>
-            <View style={styles.logoContainer}>
-              <OmniTrackLogo width={32} height={34} />
+            <View style={styles.logoSquircle}>
+              <OmniTrackLogo width={26} height={26} />
             </View>
-            <View style={{ marginLeft: 8 }}>
-              <OmniTrackTypo width={84} height={14} style={{ marginBottom: 2 }} />
-              <Text style={styles.headerSubtitle}>Halo, {userName || 'User'}</Text>
+            <View style={{ marginLeft: 12 }}>
+              <Image
+                source={require('../../assets/images/omnitrack-wordmark.png')}
+                style={{ width: 118, height: 29 }}
+                resizeMode="contain"
+              />
+              <Text style={styles.headerSubtitle}>{userName ? `Halo, ${userName}` : 'Halo'}</Text>
             </View>
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
@@ -509,85 +507,92 @@ export default function DashboardScreen() {
               style={{ marginLeft: 10, padding: 4 }} 
               onPress={() => router.push('/settings' as any)}
             >
-              <Settings color={colors.TEXT_PRIMARY} size={20} />
+              <Settings color={colors.TEXT_SECONDARY} size={20} />
             </TouchableOpacity>
           </View>
         </View>
 
-        {/* NET BALANCE HERO CARD */}
+        {/* HERO — ORBIT WHEEL: ellips terbuka mirip mark, progres target harian */}
         {isLoading ? (
-          <Skeleton width="100%" height={220} style={{ marginBottom: theme.spacing.lg }} />
+          <Skeleton width="100%" height={300} style={{ marginBottom: theme.spacing.lg }} />
         ) : (
-          <Reanimated.View style={styles.heroCardWrapper}>
-            <BlurView intensity={55} tint="dark" style={styles.heroCardGlass}>
-              <LinearGradient
-                colors={['rgba(255,255,255,0.12)', 'rgba(255,255,255,0.03)']}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={StyleSheet.absoluteFillObject}
-              />
-              <View style={styles.heroCardContent}>
-            <View style={styles.heroHeader}>
-              <Wallet color={colors.GRAY} size={20} />
-              <Text style={styles.heroTitle}>Net Balance</Text>
-            </View>
-            
-            <AnimatedNumber value={saldoBersih} style={styles.heroBalance} />
+          (() => {
+            const TARGET_GLYPHS = 40;
+            const filledGlyphs = Math.max(0, Math.min(TARGET_GLYPHS, Math.round((Math.min(dailyExpense / Math.max(dailyTarget, 1), 1)) * TARGET_GLYPHS)));
+            const remainingBudget = Math.max(dailyTarget - dailyExpense, 0);
+            return (
+              <View style={styles.heroCardWrapper}>
+                <View style={[styles.heroCardGlass, { backgroundColor: colors.CARD }]}>
+                  <Image source={require('../../assets/noise.png')} style={styles.grainTile} resizeMode="repeat" />
+                  <View style={styles.orbitZone}>
+                    <Svg width={ORBIT_SIZE} height={ORBIT_SIZE}>
+                      {/* elips terbuka: stroke utuh kiri-atas→kanan-bawah, GAP fisik di kanan-atas seperti mark.
+                          Dash = jalur: 240 gap di awal (dashoffset 380), sisa stroke solid 456. */}
+                      <Ellipse
+                        cx={ORBIT_C} cy={ORBIT_C} rx={ORBIT_RX} ry={ORBIT_RY}
+                        rotation={-28} origin={`${ORBIT_C}, ${ORBIT_C}`}
+                        stroke="rgba(245,240,220,0.12)" strokeWidth={13}
+                        fill="none" strokeDasharray="456 2000" strokeDashoffset={380} strokeLinecap="round"
+                      />
+                      <Ellipse
+                        cx={ORBIT_C} cy={ORBIT_C} rx={ORBIT_RX} ry={ORBIT_RY}
+                        rotation={-28} origin={`${ORBIT_C}, ${ORBIT_C}`}
+                        stroke="#D4E84A" strokeWidth={13} fill="none"
+                        strokeDasharray={`${Math.max(filledGlyphs * 11.4, filledGlyphs > 0 ? 13 : 0)} 2000`} strokeDashoffset={380}
+                        strokeLinecap="round"
+                      />
+                      {/* sparkle 4 titik di kanan gap */}
+                      <Path
+                        d="M 207 43 c 3 0 5 2 5 6 c 0 -4 2 -6 5 -6 c -3 0 -5 -2 -5 -6 c 0 4 -2 6 -5 6"
+                        stroke={colors.TEXT_PRIMARY} strokeWidth={2.5} fill="none"
+                      />
+                    </Svg>
+                    <View style={styles.orbitCenter}>
+                      <Text style={styles.heroTitle}>SALDO BERSIH</Text>
+                      <AnimatedNumber value={saldoBersih} style={styles.heroBalance} />
+                      <Text style={styles.heroTargetNote}>
+                        Sisa budget hari ini  Rp {remainingBudget.toLocaleString('id-ID')}
+                      </Text>
+                    </View>
+                  </View>
 
-            <View style={styles.heroStatsContainer}>
-              {/* Row 1: Income | Expense */}
-              <View style={styles.heroStatsRow}>
-                <TouchableOpacity 
-                  style={styles.heroStat} 
-                  onPress={() => router.push('/finance/transaction' as any)}
-                  activeOpacity={0.7}
-                >
-                  <View style={[styles.statIconContainer, { backgroundColor: 'rgba(0, 230, 118, 0.15)' }]}>
-                    <TrendingUp color={colors.GREEN} size={16} />
+                  <View style={styles.heroStatsContainer}>
+                    <TouchableOpacity style={styles.heroStat} onPress={() => router.push('/finance/transaction' as any)} activeOpacity={0.7}>
+                      <View style={[styles.statIconContainer, { backgroundColor: colors.LIME_WASH }]}>
+                        <TrendingUp color={colors.GREEN} size={16} />
+                      </View>
+                      <View style={styles.heroStatTextContainer}>
+                        <Text style={styles.heroStatLabel}>Income</Text>
+                        <AnimatedNumber value={totalIncome} style={styles.heroStatValue} />
+                      </View>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={styles.heroStat} onPress={() => router.push('/finance/transaction' as any)} activeOpacity={0.7}>
+                      <View style={[styles.statIconContainer, { backgroundColor: colors.RED_WASH }]}>
+                        <TrendingDown color={colors.RED} size={16} />
+                      </View>
+                      <View style={styles.heroStatTextContainer}>
+                        <Text style={styles.heroStatLabel}>Expense</Text>
+                        <AnimatedNumber value={totalExpense} style={styles.heroStatValue} />
+                      </View>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={styles.heroStat} onPress={() => router.push('/finance/saving' as any)} activeOpacity={0.7}>
+                      <View style={[styles.statIconContainer, { backgroundColor: colors.VIOLET_WASH }]}>
+                        <Banknote color={colors.VIOLET} size={16} />
+                      </View>
+                      <View style={styles.heroStatTextContainer}>
+                        <Text style={styles.heroStatLabel}>Tabungan</Text>
+                        <AnimatedNumber value={totalSavings} style={styles.heroStatValue} />
+                      </View>
+                    </TouchableOpacity>
                   </View>
-                  <View style={styles.heroStatTextContainer}>
-                    <Text style={styles.heroStatLabel}>Income</Text>
-                    <AnimatedNumber value={totalIncome} style={styles.heroStatValue} />
-                  </View>
-                </TouchableOpacity>
-                <TouchableOpacity 
-                  style={styles.heroStat} 
-                  onPress={() => router.push('/finance/transaction' as any)}
-                  activeOpacity={0.7}
-                >
-                  <View style={[styles.statIconContainer, { backgroundColor: 'rgba(255, 82, 82, 0.15)' }]}>
-                    <TrendingDown color={colors.RED} size={16} />
-                  </View>
-                  <View style={styles.heroStatTextContainer}>
-                    <Text style={styles.heroStatLabel}>Expense</Text>
-                    <AnimatedNumber value={totalExpense} style={styles.heroStatValue} />
-                  </View>
-                </TouchableOpacity>
+                </View>
               </View>
-              {/* Row 2: Grab Profit */}
-              <View style={[styles.heroStatsRow, { marginTop: theme.spacing.md }]}>
-                <TouchableOpacity 
-                  style={styles.heroStat} 
-                  onPress={() => router.push('/grab/log' as any)}
-                  activeOpacity={0.7}
-                >
-                  <View style={[styles.statIconContainer, { backgroundColor: 'rgba(68, 138, 255, 0.15)' }]}>
-                    <Bike color={colors.GRAY} size={16} />
-                  </View>
-                  <View style={styles.heroStatTextContainer}>
-                    <Text style={styles.heroStatLabel}>Grab Profit</Text>
-                    <AnimatedNumber value={totalGrabProfit} style={styles.heroStatValue} />
-                  </View>
-                </TouchableOpacity>
-              </View>
-            </View>
-              </View>
-            </BlurView>
-          </Reanimated.View>
+            );
+          })()
         )}
 
         {/* BUDGET ALERT */}
-        <Reanimated.View style={styles.section}>
+        <View style={styles.section}>
           {isLoading ? (
             <Skeleton width="100%" height={80} />
           ) : (
@@ -600,11 +605,11 @@ export default function DashboardScreen() {
               }}
             />
           )}
-        </Reanimated.View>
+        </View>
 
         {/* SAVING REMINDER BANNER */}
         {savingReminderMsg && (
-          <Reanimated.View style={styles.section}>
+          <View style={styles.section}>
             <GlassCard style={{ padding: theme.spacing.md, borderColor: colors.AMBER, borderWidth: 1 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                 <Banknote color={colors.AMBER} size={20} />
@@ -622,23 +627,42 @@ export default function DashboardScreen() {
                 </TouchableOpacity>
               </View>
             </GlassCard>
-          </Reanimated.View>
+          </View>
         )}
 
-        {/* SAVING GOALS */}
-        {savingGoals.length > 0 && (
-          <Reanimated.View style={styles.section}>
-            <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>Saving Goals</Text>
-              <Text style={styles.sectionSubtitle}>Total: Rp {totalSavings.toLocaleString('id-ID')}</Text>
-            </View>
+        {/* SEGMENTED ZONE — satu kartu, ganti konten via tab */}
+        <View style={styles.section}>
+          <View style={styles.segTrack}>
+            {([
+              { key: 'flow', label: 'Arus Kas' },
+              { key: 'goals', label: 'Nabung' },
+              { key: 'activity', label: 'Aktivitas' },
+              { key: 'tasks', label: 'Tugas' },
+            ] as const).map(seg => {
+              const on = activeSegment === seg.key;
+              return (
+                <TouchableOpacity key={seg.key} style={[styles.segChip, on && styles.segChipOn]} onPress={() => setActiveSegment(seg.key)} activeOpacity={0.8}>
+                  <Text style={[styles.segChipText, on && styles.segChipTextOn]}>{seg.label}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
+          {activeSegment === 'flow' && (
+            isLoading ? <Skeleton width="100%" height={200} /> : <CashflowChart transactions={allTransactions} />
+          )}
+
+          {activeSegment === 'goals' && (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingRight: theme.spacing.lg }}>
+              {savingGoals.length === 0 && !isLoading && (
+                <Text style={styles.emptyText}>Belum ada target nabung.</Text>
+              )}
               {savingGoals.map(goal => {
                 const progress = goal.target_amount > 0 ? Math.min(goal.current_amount / goal.target_amount, 1) : 0;
                 const isComplete = goal.current_amount >= goal.target_amount;
                 return (
                   <GlassCard key={goal.id} style={styles.savingCard}>
-                    <TouchableOpacity 
+                    <TouchableOpacity
                       onPress={() => {
                         setHistoryGoalId(goal.id);
                         setIsHistoryModalVisible(true);
@@ -649,7 +673,7 @@ export default function DashboardScreen() {
                         <Text style={styles.savingTitle}>{goal.title}</Text>
                         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                           {isComplete && <CheckCircle2 color={colors.GREEN} size={16} style={{ marginRight: 8 }} />}
-                          <TouchableOpacity 
+                          <TouchableOpacity
                             onPress={() => {
                               setGoalToDelete(goal.id);
                             }}
@@ -659,17 +683,17 @@ export default function DashboardScreen() {
                         </View>
                       </View>
                       <Text style={styles.savingAmountText}>Rp {goal.current_amount.toLocaleString('id-ID')} / Rp {goal.target_amount.toLocaleString('id-ID')}</Text>
-                      
+
                       <View style={styles.progressBarContainer}>
-                        <View style={[styles.progressBarFill, { width: `${progress * 100}%`, backgroundColor: isComplete ? colors.GREEN : colors.GRAY }]} />
+                        <View style={[styles.progressBarFill, { width: `${progress * 100}%`, backgroundColor: isComplete ? colors.GREEN : colors.VIOLET }]} />
                       </View>
                     </TouchableOpacity>
-                    
+
                     <View style={styles.savingFooter}>
                       <Text style={styles.savingPercentText}>{Math.round(progress * 100)}%</Text>
                       {!isComplete && (
-                        <TouchableOpacity 
-                          style={styles.addSavingBtn} 
+                        <TouchableOpacity
+                          style={styles.addSavingBtn}
                           onPress={() => {
                             setSelectedGoalId(goal.id);
                             setIsAddSavingModalVisible(true);
@@ -684,257 +708,210 @@ export default function DashboardScreen() {
                 );
               })}
             </ScrollView>
-          </Reanimated.View>
-        )}
-
-        {/* GRAB WEEKLY CHART */}
-        <Reanimated.View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Weekly Grab Analytics</Text>
-            <Text style={styles.sectionSubtitle}>7-Day Performance</Text>
-          </View>
-          {isLoading ? (
-            <Skeleton width="100%" height={240} />
-          ) : (
-            <WeeklyChart logs={grabLogs} />
           )}
-        </Reanimated.View>
 
-        {/* RECENT ACTIVITY */}
-        <Reanimated.View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Recent Activity</Text>
-            <TouchableOpacity onPress={() => router.push('/finance/history' as any)}>
-              <Text style={{ color: colors.GRAY, fontSize: 12, fontWeight: '600' }}>Lihat Semua</Text>
-            </TouchableOpacity>
-          </View>
-          {isLoading ? (
-            <GlassCard style={styles.recentCard}>
-              {[1, 2, 3].map(i => (
-                <View key={i} style={styles.activityItem}>
-                  <Skeleton width={36} height={36} borderRadius={18} style={{ marginRight: theme.spacing.md }} />
-                  <View style={{ flex: 1 }}>
-                    <Skeleton width={100} height={14} style={{ marginBottom: 6 }} />
-                    <Skeleton width={70} height={10} />
-                  </View>
-                  <Skeleton width={60} height={14} />
-                </View>
-              ))}
-            </GlassCard>
-          ) : (
-            <GlassCard style={styles.recentCard}>
-              {recentActivities.length === 0 ? (
-                <Text style={styles.emptyText}>No recent activities</Text>
-              ) : (
-                recentActivities.map((activity, index) => {
-                  const isTransaction = activity.type === 'transaction';
-                  const isSaving = activity.type === 'saving';
-                  const id = activity.data.id;
-                  const isIncome = isTransaction && (activity.data as Transaction).type === 'income';
-                  const isExpense = isTransaction && (activity.data as Transaction).type === 'expense';
-                  
-                  let title = '';
-                  let amount = 0;
-                  let color: string = colors.TEXT_PRIMARY;
-                  let Icon = Wallet;
-
-                  if (isTransaction) {
-                    title = (activity.data as Transaction).category || (isIncome ? 'Income' : 'Expense');
-                    amount = (activity.data as Transaction).amount;
-                    color = isIncome ? colors.GREEN : colors.RED;
-                    Icon = isIncome ? TrendingUp : TrendingDown;
-                  } else if (isSaving) {
-                    title = `Tabungan: ${(activity.data as SavingRecord & { goal_title: string }).goal_title}`;
-                    amount = (activity.data as SavingRecord).amount;
-                    color = colors.AMBER;
-                    Icon = Banknote;
-                  } else {
-                    title = 'Grab Session';
-                    amount = (activity.data as GrabLog).total_profit;
-                    color = colors.GREEN;
-                    Icon = Bike;
-                  }
-
-                  return (
-                    <View 
-                      key={id} 
-                      style={[
-                        styles.activityItem, 
-                        index === recentActivities.length - 1 && { borderBottomWidth: 0, paddingBottom: 0 }
-                      ]}
-                    >
-                      <View style={[styles.activityIcon, { backgroundColor: `${color}20` }]}>
-                        <Icon color={color} size={18} />
+          {activeSegment === 'activity' && (
+            <>
+              {isLoading ? (
+                <GlassCard style={styles.recentCard}>
+                  {[1, 2, 3].map(i => (
+                    <View key={i} style={styles.activityItem}>
+                      <Skeleton width={36} height={36} borderRadius={18} style={{ marginRight: theme.spacing.md }} />
+                      <View style={{ flex: 1 }}>
+                        <Skeleton width={100} height={14} style={{ marginBottom: 6 }} />
+                        <Skeleton width={70} height={10} />
                       </View>
-                      <View style={styles.activityDetails}>
-                        <Text style={styles.activityTitle}>{title}</Text>
-                        {'note' in activity.data && activity.data.note ? (
-                          <Text style={{ fontSize: 12, color: colors.TEXT_TERTIARY, marginTop: 2 }}>{activity.data.note}</Text>
-                        ) : null}
-                        <Text style={styles.activityDate}>
-                          {formatRelativeTime(activity.data.created_at!)}
-                        </Text>
-                      </View>
-                      <Text style={[styles.activityAmount, { color }]}>
-                        {isExpense ? '-' : (isSaving ? '-' : '+')}Rp {amount.toLocaleString('id-ID')}
-                      </Text>
+                      <Skeleton width={60} height={14} />
                     </View>
-                  );
-                })
+                  ))}
+                </GlassCard>
+              ) : (
+                <GlassCard style={styles.recentCard}>
+                  {recentActivities.length === 0 ? (
+                    <Text style={styles.emptyText}>Belum ada aktivitas.</Text>
+                  ) : (
+                    <>
+                      {recentActivities.map((activity, index) => {
+                        const isTransaction = activity.type === 'transaction';
+                        const isSaving = activity.type === 'saving';
+                        const id = activity.data.id;
+                        const isIncome = isTransaction && (activity.data as Transaction).type === 'income';
+                        const isExpense = isTransaction && (activity.data as Transaction).type === 'expense';
+
+                        let title = '';
+                        let amount = 0;
+                        let color: string = colors.TEXT_PRIMARY;
+                        let Icon = Wallet;
+
+                        if (isTransaction) {
+                          title = (activity.data as Transaction).category || (isIncome ? 'Income' : 'Expense');
+                          amount = (activity.data as Transaction).amount;
+                          color = isIncome ? colors.GREEN : colors.RED;
+                          Icon = isIncome ? TrendingUp : TrendingDown;
+                        } else if (isSaving) {
+                          title = `Tabungan: ${(activity.data as SavingRecord & { goal_title: string }).goal_title}`;
+                          amount = (activity.data as SavingRecord).amount;
+                          color = colors.AMBER;
+                          Icon = Banknote;
+                        }
+
+                        return (
+                          <View
+                            key={id}
+                            style={[
+                              styles.activityItem,
+                              index === recentActivities.length - 1 && { borderBottomWidth: 0, paddingBottom: 0 }
+                            ]}
+                          >
+                            <View style={[styles.activityIcon, { backgroundColor: `${color}20` }]}>
+                              <Icon color={color} size={18} />
+                            </View>
+                            <View style={styles.activityDetails}>
+                              <Text style={styles.activityTitle}>{title}</Text>
+                              {'note' in activity.data && activity.data.note ? (
+                                <Text style={{ fontSize: 12, color: colors.TEXT_TERTIARY, marginTop: 2 }}>{activity.data.note}</Text>
+                              ) : null}
+                              <Text style={styles.activityDate}>
+                                {formatRelativeTime(activity.data.created_at!)}
+                              </Text>
+                            </View>
+                            <Text style={[styles.activityAmount, { color }]}>
+                              {isExpense ? '-' : (isSaving ? '-' : '+')}Rp {amount.toLocaleString('id-ID')}
+                            </Text>
+                          </View>
+                        );
+                      })}
+                      <TouchableOpacity onPress={() => router.push('/finance/history' as any)} style={{ alignSelf: 'center', paddingTop: theme.spacing.sm }}>
+                        <Text style={{ color: colors.GRAY, fontSize: 12, fontWeight: '600' }}>Lihat Semua</Text>
+                      </TouchableOpacity>
+                    </>
+                  )}
+                </GlassCard>
+              )}
+            </>
+          )}
+
+          {activeSegment === 'tasks' && (
+            <GlassCard style={styles.tasksCard}>
+              <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
+                <TouchableOpacity onPress={openNewTaskModal} style={{ padding: 4, backgroundColor: 'rgba(245,240,220,0.08)', borderRadius: 8 }}>
+                  <Plus color={colors.TEXT_PRIMARY} size={20} />
+                </TouchableOpacity>
+              </View>
+
+              {isLoading ? (
+                <View style={{ marginTop: 12 }}>
+                  <Skeleton width="100%" height={60} style={{ marginBottom: 10, borderRadius: 16 }} />
+                  <Skeleton width="100%" height={60} style={{ borderRadius: 16 }} />
+                </View>
+              ) : (
+                <View style={{ marginTop: 12 }}>
+                  {tasks.length === 0 && (
+                    <Text style={{ color: colors.TEXT_TERTIARY, textAlign: 'center', marginVertical: 20 }}>Belum ada tugas.</Text>
+                  )}
+                  {tasks.map((task) => (
+                    <TouchableOpacity
+                      key={task.id}
+                      style={[styles.taskItemCard, task.is_completed && { backgroundColor: 'rgba(212, 232, 74, 0.06)' }]}
+                      onPress={() => openEditTaskModal(task)}
+                      activeOpacity={0.7}
+                    >
+                      <View style={styles.taskContent}>
+                        <TouchableOpacity
+                          onPress={(e) => { e.stopPropagation(); toggleTask(task.id, task.is_completed); }}
+                          hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
+                          style={{ marginRight: 12 }}
+                        >
+                          {task.is_completed ? (
+                            <CheckCircle2 color={colors.GREEN} size={24} />
+                          ) : (
+                            <Circle color={colors.TEXT_SECONDARY} size={24} />
+                          )}
+                        </TouchableOpacity>
+                        <View style={{ flex: 1 }}>
+                          <Text style={[styles.taskText, task.is_completed && styles.taskTextDone, { marginLeft: 0 }]}>
+                            {task.title}
+                          </Text>
+                          {(() => {
+                            const hasDue = task.due_date;
+                            if (!hasDue) return null;
+
+                            const dueStr = `${task.due_date}T${task.due_time ?? '09:00'}:00`;
+                            const expireDate = new Date(dueStr);
+                            const isExpired = expireDate.getTime() < new Date().getTime() && !task.is_completed;
+
+                            const days = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+                            const dayName = days[expireDate.getDay()];
+                            const formattedDate = `${dayName}, ${task.due_time ?? '-'}`;
+
+                            let priorityColor: string = colors.TEXT_TERTIARY;
+                            if (task.priority === 'urgent') priorityColor = colors.RED;
+                            else if (task.priority === 'high') priorityColor = colors.AMBER;
+                            else if (task.priority === 'low') priorityColor = colors.GRAY;
+
+                            return (
+                              <View style={[styles.taskPopup, { marginLeft: 0, flexDirection: 'row', alignItems: 'center' }]}>
+                                <View style={[styles.badgeBase, isExpired ? styles.badgeExpired : styles.badgeNormal]}>
+                                  <Text style={[styles.badgeText, isExpired ? styles.badgeTextExpired : styles.badgeTextNormal]}>
+                                    {isExpired ? 'Lewat Waktu' : formattedDate}
+                                  </Text>
+                                </View>
+                                {task.priority && task.priority !== 'medium' && (
+                                  <View style={{ marginLeft: 6, flexDirection: 'row', alignItems: 'center' }}>
+                                    <Flag color={priorityColor} size={12} style={{ marginRight: 2 }} />
+                                    <Text style={{ fontSize: 10, color: priorityColor, textTransform: 'uppercase', fontWeight: 'bold' }}>
+                                      {task.priority}
+                                    </Text>
+                                  </View>
+                                )}
+                                {task.repeat_type && task.repeat_type !== 'none' && (
+                                  <View style={{ marginLeft: 6 }}>
+                                    <Repeat color={colors.TEXT_SECONDARY} size={12} />
+                                  </View>
+                                )}
+                              </View>
+                            );
+                          })()}
+                        </View>
+                      </View>
+                    </TouchableOpacity>
+                  ))}
+                </View>
               )}
             </GlassCard>
           )}
-        </Reanimated.View>
-
-        {/* TASK MINI WIDGET */}
-        <Reanimated.View style={styles.section}>
-          <GlassCard style={styles.tasksCard}>
-            <View style={styles.taskHeaderRow}>
-              <Text style={styles.tasksTitle}>Tasks</Text>
-            </View>
-            
-            <View style={styles.taskInputContainer}>
-              <TextInput
-                style={styles.taskInput}
-                placeholder="Tambah tugas..."
-                placeholderTextColor={colors.TEXT_TERTIARY}
-                value={newTaskText}
-                onChangeText={setNewTaskText}
-                onSubmitEditing={addTask}
-                maxLength={80}
-              />
-              <TouchableOpacity 
-                style={styles.taskDateBtn} 
-                onPress={() => setShowTaskDatePicker(true)}
-              >
-                <Calendar color={taskExpiresAt ? colors.GRAY : colors.TEXT_TERTIARY} size={20} />
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.taskAddBtn} onPress={addTask}>
-                <Plus color={colors.BG} size={20} />
-              </TouchableOpacity>
-            </View>
-
-            {showTaskDatePicker && (
-              <DateTimePicker
-                value={taskExpiresAt || new Date()}
-                mode="date"
-                display="default"
-                themeVariant="dark"
-                onChange={(_, selectedDate) => {
-                  setShowTaskDatePicker(false);
-                  if (selectedDate) {
-                    setTaskExpiresAt(selectedDate);
-                    setShowTaskTimePicker(true); // Buka time picker setelah pilih tanggal
-                  }
-                }}
-              />
-            )}
-
-            {showTaskTimePicker && (
-              <DateTimePicker
-                value={taskExpiresAt || new Date()}
-                mode="time"
-                display="default"
-                themeVariant="dark"
-                onChange={(_, selectedTime) => {
-                  setShowTaskTimePicker(false);
-                  if (selectedTime) {
-                    const newDate = taskExpiresAt ? new Date(taskExpiresAt) : new Date();
-                    newDate.setHours(selectedTime.getHours());
-                    newDate.setMinutes(selectedTime.getMinutes());
-                    setTaskExpiresAt(newDate);
-                  }
-                }}
-              />
-            )}
-
-            {isLoading ? (
-              <View>
-                <Skeleton width="100%" height={60} style={{ marginBottom: 10, borderRadius: 16 }} />
-                <Skeleton width="100%" height={60} style={{ borderRadius: 16 }} />
-              </View>
-            ) : (
-              <View>
-                {tasks.slice(0, 4).map((task) => (
-                  <TouchableOpacity
-                    key={task.id}
-                    style={[styles.taskItemCard, task.is_completed && { backgroundColor: 'rgba(0, 230, 118, 0.05)' }]}
-                    onPress={() => toggleTask(task.id, task.is_completed)}
-                    activeOpacity={0.7}
-                  >
-                    <View style={styles.taskContent}>
-                      {task.is_completed ? (
-                        <CheckCircle2 color={colors.GREEN} size={24} />
-                      ) : (
-                        <Circle color={colors.TEXT_SECONDARY} size={24} />
-                      )}
-                      <View style={{ flex: 1 }}>
-                        <Text style={[styles.taskText, task.is_completed && styles.taskTextDone]}>
-                          {task.title}
-                        </Text>
-                        {task.expires_at && (() => {
-                          const expireDate = new Date(task.expires_at);
-                          const isExpired = expireDate < new Date() && !task.is_completed;
-                          
-                          const days = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
-                          const dayName = days[expireDate.getDay()];
-                          const formattedDate = `${dayName}, ${pad(expireDate.getHours())}:${pad(expireDate.getMinutes())}`;
-                          
-                          return (
-                            <View style={styles.taskPopup}>
-                              <View style={[styles.badgeBase, isExpired ? styles.badgeExpired : styles.badgeNormal]}>
-                                <Text style={[styles.badgeText, isExpired ? styles.badgeTextExpired : styles.badgeTextNormal]}>
-                                  {isExpired ? 'Lewat Waktu' : formattedDate}
-                                </Text>
-                              </View>
-                              {isExpired && (
-                                <View style={styles.extendButtons}>
-                                  <TouchableOpacity 
-                                    style={styles.extendBtn} 
-                                    onPress={() => extendTask(task.id, task.expires_at!, 1, 'day')}
-                                  >
-                                    <Plus color={colors.TEXT_PRIMARY} size={12} />
-                                    <Text style={styles.extendBtnText}>1 Hari</Text>
-                                  </TouchableOpacity>
-                                  <TouchableOpacity 
-                                    style={styles.extendBtn} 
-                                    onPress={() => extendTask(task.id, task.expires_at!, 3, 'hour')}
-                                  >
-                                    <Plus color={colors.TEXT_PRIMARY} size={12} />
-                                    <Text style={styles.extendBtnText}>3 Jam</Text>
-                                  </TouchableOpacity>
-                                </View>
-                              )}
-                            </View>
-                          );
-                        })()}
-                      </View>
-                      <TouchableOpacity 
-                        onPress={() => removeTask(task.id)} 
-                        style={styles.taskDeleteBtn}
-                        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                      >
-                        <Trash2 color={colors.TEXT_TERTIARY} size={18} />
-                      </TouchableOpacity>
-                    </View>
-                  </TouchableOpacity>
-                ))}
-              </View>
-            )}
-          </GlassCard>
-        </Reanimated.View>
+        </View>
 
         {/* Padding for BottomNav */}
         <View style={{ height: 100 }} />
         </ScrollView>
       </KeyboardAvoidingView>
 
+      {/* FAB orbit — ring tapered lime→violet, isi gelap; aksi paling sering = tugas cepat.
+          ponytail: kalau mau multi-aksi (transaksi/nabung), ganti jadi bottom-sheet menu (styles bottomSheet* masih ada). */}
+      <TouchableOpacity
+        style={styles.fabWrap}
+        activeOpacity={0.85}
+        onPress={openNewTaskModal}
+      >
+        <LinearGradient
+          colors={['#D4E84A', '#9B8FD4']}
+          start={{ x: 0, y: 1 }}
+          end={{ x: 1, y: 0 }}
+          style={styles.fabRing}
+        >
+          <View style={styles.fabCore}>
+            <Plus color="#D4E84A" size={26} />
+          </View>
+        </LinearGradient>
+      </TouchableOpacity>
+
 
       {/* Target Modal */}
       <Modal
         visible={isTargetModalVisible}
         transparent={true}
-        animationType="fade"
+        animationType="none"
         onRequestClose={() => setIsTargetModalVisible(false)}
       >
         <View style={styles.modalOverlay}>
@@ -984,7 +961,7 @@ export default function DashboardScreen() {
       <Modal
         visible={isAddSavingModalVisible}
         transparent={true}
-        animationType="fade"
+        animationType="none"
         onRequestClose={() => setIsAddSavingModalVisible(false)}
       >
         <View style={styles.modalOverlay}>
@@ -1027,7 +1004,7 @@ export default function DashboardScreen() {
       <Modal
         visible={isHistoryModalVisible}
         transparent={true}
-        animationType="fade"
+        animationType="none"
         onRequestClose={() => setIsHistoryModalVisible(false)}
       >
         <View style={styles.modalOverlay}>
@@ -1114,7 +1091,7 @@ export default function DashboardScreen() {
       <Modal
         visible={!!goalToDelete}
         transparent={true}
-        animationType="fade"
+        animationType="none"
         onRequestClose={() => setGoalToDelete(null)}
       >
         <View style={styles.modalOverlay}>
@@ -1150,6 +1127,86 @@ export default function DashboardScreen() {
           </View>
         </View>
       </Modal>
+      {/* Task Form Modal */}
+      <Modal
+        visible={isTaskModalVisible}
+        transparent={true}
+        animationType="none"
+        onRequestClose={() => setIsTaskModalVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <KeyboardAvoidingView 
+            behavior={Platform.OS === 'ios' ? 'padding' : undefined} 
+            style={styles.modalContent}
+          >
+            <View style={{ padding: 20 }}>
+              <Text style={styles.modalTitle}>Tugas Baru (Quick Add)</Text>
+              
+              <Text style={[styles.modalSubtitle, { textAlign: 'left' }]}>Judul Tugas *</Text>
+              <TextInput
+                style={styles.modalInput}
+                value={newTaskText}
+                onChangeText={setNewTaskText}
+                placeholder="Masukkan judul tugas..."
+                placeholderTextColor={colors.TEXT_TERTIARY}
+                autoFocus
+              />
+
+              <Text style={[styles.modalSubtitle, { textAlign: 'left', marginTop: 10 }]}>Tanggal Tenggat (Opsional)</Text>
+              <TouchableOpacity 
+                style={[styles.modalInput, { flexDirection: 'row', alignItems: 'center' }]} 
+                onPress={() => setShowTaskDatePicker(true)}
+              >
+                <Calendar color={taskDueDate ? colors.TEXT_PRIMARY : colors.TEXT_TERTIARY} size={16} />
+                <Text style={{ color: taskDueDate ? colors.TEXT_PRIMARY : colors.TEXT_TERTIARY, marginLeft: 8, fontSize: 14 }}>
+                  {taskDueDate ? taskDueDate.toISOString().split('T')[0] : 'Pilih Tanggal...'}
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity 
+                style={{ marginTop: 15, alignSelf: 'flex-start', paddingVertical: 8 }}
+                onPress={openFullEditorFromQuickAdd}
+              >
+                <Text style={{ color: colors.TEXT_PRIMARY, fontWeight: '600', textDecorationLine: 'underline' }}>Buka Editor Penuh</Text>
+              </TouchableOpacity>
+
+              <View style={[styles.modalButtons, { marginTop: theme.spacing.xl }]}>
+                <TouchableOpacity
+                  style={[styles.modalBtn, styles.modalBtnCancel]}
+                  onPress={() => setIsTaskModalVisible(false)}
+                >
+                  <Text style={styles.modalBtnTextCancel}>Batal</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.modalBtn, styles.modalBtnSave]}
+                  onPress={quickSaveTaskForm}
+                >
+                  <Text style={styles.modalBtnTextSave}>Simpan Cepat</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+
+            {showTaskDatePicker && (
+              <DateTimePicker
+                value={taskDueDate || new Date()}
+                mode="date"
+                display="default"
+                themeVariant="dark"
+                onChange={(event, selectedDate) => {
+                  setShowTaskDatePicker(false);
+                  if (event.type === 'set' && selectedDate) {
+                    setTaskDueDate(selectedDate);
+                  }
+                }}
+              />
+            )}
+
+
+
+          </KeyboardAvoidingView>
+        </View>
+      </Modal>
+
     </View>
   );
 }
@@ -1180,7 +1237,7 @@ const getStyles = (colors: any) => StyleSheet.create({
   scrollContent: {
     paddingHorizontal: theme.spacing.lg,
     paddingTop: theme.spacing.xl + 20,
-    paddingBottom: 160, // Extra padding for FAB and Bottom Nav
+    paddingBottom: 220, // table nav + FAB + breathing — semua konten kelar baik sebelum lapisan nav
   },
   header: {
     flexDirection: 'row',
@@ -1192,12 +1249,15 @@ const getStyles = (colors: any) => StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
   },
-  logoContainer: {
-    width: 32,
-    height: 32,
+  logoSquircle: {
+    width: 44,
+    height: 44,
+    borderRadius: 13, // squircle ~22% radius ngikut mark
+    backgroundColor: colors.CARD,
+    borderWidth: 1,
+    borderColor: colors.BORDER,
     justifyContent: 'center',
     alignItems: 'center',
-    marginRight: theme.spacing.sm,
   },
   logoGlow: {
     position: 'absolute',
@@ -1251,7 +1311,7 @@ const getStyles = (colors: any) => StyleSheet.create({
   heroCardWrapper: {
     borderRadius: 24,
     marginBottom: theme.spacing.lg,
-    backgroundColor: colors.BG === '#050505' ? 'rgba(0,0,0,0.3)' : 'rgba(255,255,255,0.85)',
+    backgroundColor: colors.CARD,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.4,
@@ -1263,6 +1323,20 @@ const getStyles = (colors: any) => StyleSheet.create({
     overflow: 'hidden',
     borderWidth: 1,
     borderColor: colors.BORDER,
+  },
+  grainTile: {
+    ...StyleSheet.absoluteFillObject,
+    opacity: 0.05,
+  },
+  orbitZone: {
+    alignItems: 'center',
+    paddingTop: theme.spacing.lg,
+  },
+  orbitCenter: {
+    position: 'absolute',
+    top: 0, left: 0, right: 0, bottom: 0,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   heroCardContent: {
     padding: theme.spacing.lg,
@@ -1280,17 +1354,53 @@ const getStyles = (colors: any) => StyleSheet.create({
     textTransform: 'uppercase',
     letterSpacing: 1,
   },
+  heroTargetNote: {
+    color: colors.TEXT_TERTIARY,
+    fontSize: theme.fontSize.xs,
+    marginTop: 6,
+  },
   heroBalance: {
-    fontSize: 36,
-    fontWeight: 'bold',
-    color: colors.TEXT_PRIMARY,
-    marginBottom: theme.spacing.xl,
-    letterSpacing: -0.5,
+    fontSize: 44,
+    fontFamily: theme.fonts.displayBold,
+    color: colors.GREEN,
+    marginTop: 4,
+    letterSpacing: -1,
+    fontVariant: ['tabular-nums'],
   },
   heroStatsContainer: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
     borderTopWidth: 1,
     borderTopColor: colors.BORDER,
     paddingTop: theme.spacing.md,
+    paddingHorizontal: theme.spacing.lg,
+    paddingBottom: theme.spacing.lg,
+  },
+  segTrack: {
+    flexDirection: 'row',
+    backgroundColor: colors.CARD,
+    borderWidth: 1,
+    borderColor: colors.BORDER,
+    borderRadius: 16,
+    padding: 4,
+    marginBottom: theme.spacing.md,
+  },
+  segChip: {
+    flex: 1,
+    paddingVertical: 9,
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+  segChipOn: {
+    backgroundColor: colors.GREEN,
+  },
+  segChipText: {
+    color: colors.TEXT_SECONDARY,
+    fontSize: theme.fontSize.sm,
+    fontWeight: '600',
+  },
+  segChipTextOn: {
+    color: colors.BG, // label di atas lime wajib gelap (kontras 14,99:1)
   },
   heroStatsRow: {
     flexDirection: 'row',
@@ -1320,8 +1430,9 @@ const getStyles = (colors: any) => StyleSheet.create({
   },
   heroStatValue: {
     color: colors.TEXT_PRIMARY,
-    fontSize: theme.fontSize.sm,
-    fontWeight: '600',
+    fontSize: theme.fontSize.md,
+    fontFamily: theme.fonts.displayMedium,
+    fontVariant: ['tabular-nums'],
     marginTop: 2,
   },
   section: {
@@ -1334,6 +1445,7 @@ const getStyles = (colors: any) => StyleSheet.create({
   sectionTitle: {
     fontSize: 22,
     fontWeight: 'bold',
+    fontFamily: theme.fonts.displaySemiBold,
     color: colors.TEXT_PRIMARY,
   },
   sectionSubtitle: {
@@ -1380,8 +1492,9 @@ const getStyles = (colors: any) => StyleSheet.create({
     marginTop: 4,
   },
   activityAmount: {
-    fontSize: theme.fontSize.sm,
-    fontWeight: '600',
+    fontSize: theme.fontSize.md,
+    fontFamily: theme.fonts.displayMedium,
+    fontVariant: ['tabular-nums'],
   },
   tasksCard: {
   },
@@ -1394,6 +1507,7 @@ const getStyles = (colors: any) => StyleSheet.create({
   tasksTitle: {
     fontSize: 22,
     fontWeight: 'bold',
+    fontFamily: theme.fonts.displaySemiBold,
     color: colors.TEXT_PRIMARY,
   },
   viewAllText: {
@@ -1426,7 +1540,7 @@ const getStyles = (colors: any) => StyleSheet.create({
     alignItems: 'center',
   },
   taskItemCard: {
-    backgroundColor: 'rgba(255,255,255,0.03)',
+    backgroundColor: colors.CARD,
     borderRadius: 16,
     borderWidth: 1,
     borderColor: colors.BORDER,
@@ -1469,12 +1583,12 @@ const getStyles = (colors: any) => StyleSheet.create({
     borderWidth: 1,
   },
   badgeNormal: {
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    backgroundColor: 'rgba(245, 240, 220, 0.05)',
     borderColor: colors.BORDER,
   },
   badgeExpired: {
-    backgroundColor: 'rgba(255,59,48,0.1)',
-    borderColor: 'rgba(255,59,48,0.3)',
+    backgroundColor: colors.RED_WASH,
+    borderColor: 'rgba(206, 138, 144, 0.35)',
   },
   badgeText: {
     fontSize: 10,
@@ -1493,7 +1607,7 @@ const getStyles = (colors: any) => StyleSheet.create({
     gap: 8,
   },
   extendBtn: {
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    backgroundColor: 'rgba(245, 240, 220, 0.05)',
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 12,
@@ -1510,7 +1624,7 @@ const getStyles = (colors: any) => StyleSheet.create({
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.6)',
+    backgroundColor: colors.OVERLAY,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -1637,12 +1751,13 @@ const getStyles = (colors: any) => StyleSheet.create({
   savingAmountText: {
     color: colors.TEXT_SECONDARY,
     fontSize: theme.fontSize.sm,
+    fontVariant: ['tabular-nums'],
     marginBottom: theme.spacing.md,
   },
   progressBarContainer: {
-    height: 8,
-    backgroundColor: colors.CARD,
-    borderRadius: 4,
+    height: 6,
+    backgroundColor: 'rgba(245, 240, 220, 0.10)',
+    borderRadius: 3,
     marginBottom: theme.spacing.sm,
     overflow: 'hidden',
   },
@@ -1657,8 +1772,9 @@ const getStyles = (colors: any) => StyleSheet.create({
   },
   savingPercentText: {
     color: colors.TEXT_PRIMARY,
-    fontSize: theme.fontSize.sm,
-    fontWeight: 'bold',
+    fontSize: theme.fontSize.md,
+    fontFamily: theme.fonts.displaySemiBold,
+    fontVariant: ['tabular-nums'],
   },
   addSavingBtn: {
     flexDirection: 'row',
@@ -1674,22 +1790,32 @@ const getStyles = (colors: any) => StyleSheet.create({
     marginLeft: 4,
     fontWeight: '600',
   },
-  fab: {
+  fabWrap: {
     position: 'absolute',
-    bottom: 100,
+    bottom: 110,
     right: 24,
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: colors.GRAY,
+    shadowColor: '#D4E84A',
+    shadowOffset: { width: 0, height: 0 }, // glow lime radial, satu-satunya glow layar ini
+    shadowOpacity: 0.35,
+    shadowRadius: 16,
+    elevation: 10,
+    zIndex: 50,
+  },
+  fabRing: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    padding: 2.5, // ketebalan ring tapered
     justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: colors.GRAY,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.4,
-    shadowRadius: 8,
-    elevation: 8,
-    zIndex: 50,
+  },
+  fabCore: {
+    width: 55,
+    height: 55,
+    borderRadius: 28,
+    backgroundColor: colors.BG,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   bottomSheetContent: {
     flex: 1,

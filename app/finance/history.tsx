@@ -3,15 +3,15 @@ import React, { useState, useCallback, useMemo } from 'react';
 import { View, SectionList, Text } from 'react-native';
 import { Stack, useFocusEffect } from 'expo-router';
 import { SegmentedControl } from '../../src/modules/shared/SegmentedControl';
-import { getTransactionsByUser, getGrabLogsByUser, getSavingRecordsByUser, getSavingGoalsByUser } from '../../src/services/localDb';
-import { Transaction, GrabLog, SavingRecord } from '../../src/types';
-import { Wallet, TrendingUp, TrendingDown, Bike, Banknote } from 'lucide-react-native';
+import { getTransactionsByUser, getSavingRecordsByUser, getSavingGoalsByUser } from '../../src/services/localDb';
+import { Transaction, SavingRecord } from '../../src/types';
+import { Wallet, TrendingUp, TrendingDown, Banknote } from 'lucide-react-native';
 import { GlassCard } from '../../src/modules/shared/GlassCard';
+import { FadeInView } from '../../src/modules/shared/FadeInView';
 import { ScreenGradient } from '../../src/modules/shared/ScreenGradient';
 
 type ActivityItem = 
   | { type: 'transaction', data: Transaction }
-  | { type: 'grab', data: GrabLog }
   | { type: 'saving', data: SavingRecord & { goal_title: string } };
 
 function pad(num: number) {
@@ -42,16 +42,15 @@ function formatRelativeTime(dateString: string) {
   return `${date.getDate()}/${date.getMonth() + 1}/${date.getFullYear()}`;
 }
 
-const ActivityCard = React.memo(({ activity }: { activity: ActivityItem }) => {
+const ActivityCard = React.memo(({ activity, index = 0 }: { activity: ActivityItem; index?: number }) => {
   const isTransaction = activity.type === 'transaction';
   const isSaving = activity.type === 'saving';
-  const isGrab = activity.type === 'grab';
   const isIncome = isTransaction && (activity.data as Transaction).type === 'income';
   const isExpense = isTransaction && (activity.data as Transaction).type === 'expense';
   
   let title = '';
   let amount = 0;
-  let color = '#FFFFFF';
+  let color = '#F5F0DC';
   let textColorClass = 'text-primary';
   let Icon = Wallet;
   let bgColor = 'bg-glass';
@@ -60,7 +59,7 @@ const ActivityCard = React.memo(({ activity }: { activity: ActivityItem }) => {
   if (isTransaction) {
     title = (activity.data as Transaction).category || (isIncome ? 'Income' : 'Expense');
     amount = (activity.data as Transaction).amount;
-    color = isIncome ? '#2DD4BF' : '#FB7185';
+    color = isIncome ? '#D4E84A' : '#CE8A90';
     textColorClass = isIncome ? 'text-accent-green' : 'text-accent-red';
     bgColor = isIncome ? 'bg-accent-green/10' : 'bg-accent-red/10';
     borderColor = isIncome ? 'border-accent-green/30' : 'border-accent-red/30';
@@ -68,23 +67,16 @@ const ActivityCard = React.memo(({ activity }: { activity: ActivityItem }) => {
   } else if (isSaving) {
     title = `Tabungan: ${(activity.data as SavingRecord & { goal_title: string }).goal_title}`;
     amount = (activity.data as SavingRecord).amount;
-    color = '#FBBF24';
+    color = '#BFA277';
     textColorClass = 'text-accent-amber';
     bgColor = 'bg-accent-amber/10';
     borderColor = 'border-accent-amber/30';
     Icon = Banknote;
-  } else {
-    title = 'Grab Session';
-    amount = (activity.data as GrabLog).total_profit;
-    color = '#38BDF8';
-    textColorClass = 'text-accent-gray';
-    bgColor = 'bg-accent-gray/10';
-    borderColor = 'border-accent-gray/30';
-    Icon = Bike;
   }
 
   return (
-    <GlassCard className={`mb-3 p-4 rounded-3xl border ${borderColor}`}>
+    <FadeInView delay={Math.min(index, 5) * 45}>
+      <GlassCard className={`mb-3 p-4 rounded-3xl border ${borderColor}`}>
       <View className="flex-row items-center">
         <View className={`w-10 h-10 rounded-full items-center justify-center mr-3 ${bgColor}`}>
           <Icon color={color} size={18} />
@@ -97,22 +89,13 @@ const ActivityCard = React.memo(({ activity }: { activity: ActivityItem }) => {
           <Text className="text-[11px] text-muted mt-1">
             {formatRelativeTime(activity.data.created_at || activity.data.date)}
           </Text>
-          {isGrab && (
-            <View className="flex-row items-center mt-2 gap-2">
-              <View className="bg-accent-amber/10 px-1.5 py-0.5 rounded-md border border-accent-amber/20">
-                <Text className="text-accent-amber text-[9px] font-medium">Tips: +Rp {(activity.data as GrabLog).tips.toLocaleString('id-ID')}</Text>
-              </View>
-              <View className="bg-accent-red/10 px-1.5 py-0.5 rounded-md border border-accent-red/20">
-                <Text className="text-accent-red text-[9px] font-medium">Bensin: -Rp {(activity.data as GrabLog).fuel_cost.toLocaleString('id-ID')}</Text>
-              </View>
-            </View>
-          )}
         </View>
         <Text className={`text-sm font-bold tracking-tight ${textColorClass}`}>
           {isExpense ? '-' : (isSaving ? '-' : '+')}Rp {amount.toLocaleString('id-ID')}
         </Text>
       </View>
-    </GlassCard>
+      </GlassCard>
+    </FadeInView>
   );
 });
 
@@ -125,7 +108,6 @@ export default function HistoryScreen() {
     setIsLoading(true);
     try {
       const transactions = await getTransactionsByUser('default-user');
-      const grabLogs = await getGrabLogsByUser('default-user');
       const fetchedSavingGoals = await getSavingGoalsByUser('default-user');
       const fetchedSavingRecords = await getSavingRecordsByUser('default-user');
 
@@ -139,7 +121,6 @@ export default function HistoryScreen() {
 
       const combined: ActivityItem[] = [
         ...transactions.map(t => ({ type: 'transaction' as const, data: t })),
-        ...grabLogs.map(g => ({ type: 'grab' as const, data: g })),
         ...savingActivityMap
       ];
 
@@ -228,13 +209,13 @@ export default function HistoryScreen() {
       <SectionList
         sections={groupedActivities}
         keyExtractor={(item) => item.data.id}
-        renderItem={({ item }) => <ActivityCard activity={item} />}
+        renderItem={({ item, index }) => <ActivityCard activity={item} index={index} />}
         renderSectionHeader={({ section: { title } }) => (
           <View className="mt-3 mb-2 px-1">
             <Text className="text-[11px] font-bold text-muted uppercase tracking-widest">{title}</Text>
           </View>
         )}
-        contentContainerStyle={{ padding: 16, paddingBottom: 96 }}
+        contentContainerStyle={{ padding: 16, paddingBottom: 220 }}
         stickySectionHeadersEnabled={false}
         initialNumToRender={12}
         windowSize={5}

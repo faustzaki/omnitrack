@@ -70,11 +70,34 @@ export interface InsertGrabLogPayload {
 // ────────────────────────────────────────────────────────────
 // Tasks
 // ────────────────────────────────────────────────────────────
+
+/** Priority levels for tasks */
+export type TaskPriority = 'low' | 'medium' | 'high' | 'urgent';
+
+/** Reminder offset types relative to due date/time */
+export type TaskReminderType = 'none' | 'at_due' | '10m' | '30m' | '1h' | '1d';
+
+/** Repeat frequency types for recurring tasks */
+export type TaskRepeatType = 'none' | 'daily' | 'weekly' | 'monthly' | 'yearly' | 'custom';
+
 export interface TaskRow extends BaseRow {
   title: string;
   is_completed: boolean;
-  expires_at?: string | null;
+  notes?: string | null;
+  due_date?: string | null;            // format: YYYY-MM-DD
+  due_time?: string | null;            // format: HH:MM
+  priority?: TaskPriority | null;
+  reminder_type?: TaskReminderType | null;
+  repeat_type?: TaskRepeatType | null;
+  repeat_custom_config?: string | null; // JSON string, e.g. {"days":[1,4]} for Mon & Thu
+  expires_at?: string | null;          // ISO string — backward compatibility
   notification_id?: string | null;
+  completed_at?: string | null;        // ISO timestamp saat selesai
+  series_id?: string | null;           // ID seri recurring (UUID/timestamp)
+  source_task_id?: string | null;      // ID task asal yang melahirkan task ini
+  updated_at?: string | null;          // ISO timestamp update terakhir
+  /** @deprecated — use reminder_type instead */
+  reminder_advance?: number | null;
 }
 
 export interface InsertTaskPayload {
@@ -82,8 +105,21 @@ export interface InsertTaskPayload {
   user_id: string;
   title: string;
   is_completed?: boolean;
+  notes?: string | null;
+  due_date?: string | null;
+  due_time?: string | null;
+  priority?: TaskPriority | null;
+  reminder_type?: TaskReminderType | null;
+  repeat_type?: TaskRepeatType | null;
+  repeat_custom_config?: string | null;
   expires_at?: string | null;
   notification_id?: string | null;
+  completed_at?: string | null;
+  series_id?: string | null;
+  source_task_id?: string | null;
+  updated_at?: string | null;
+  /** @deprecated — use reminder_type instead */
+  reminder_advance?: number | null;
 }
 
 // ────────────────────────────────────────────────────────────

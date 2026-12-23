@@ -1,6 +1,8 @@
 // app/_layout.tsx
 import '../global.css';
-import { useFonts, Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold } from '@expo-google-fonts/inter';
+import { useFonts } from 'expo-font';
+import { SpaceGrotesk_400Regular, SpaceGrotesk_500Medium, SpaceGrotesk_600SemiBold, SpaceGrotesk_700Bold } from '@expo-google-fonts/space-grotesk';
+import { NunitoSans_400Regular, NunitoSans_500Medium, NunitoSans_600SemiBold, NunitoSans_700Bold } from '@expo-google-fonts/nunito-sans';
 import { Stack } from 'expo-router';
 
 import { StatusBar } from 'expo-status-bar';
@@ -9,15 +11,14 @@ import { ThemeProvider, DarkTheme } from '@react-navigation/native';
 // react-native imports removed
 import { initDB } from '../src/services/localDb';
 import NetInfo from '@react-native-community/netinfo';
-import { Toaster } from 'sonner-native';
 import { toast } from '../src/lib/toast';
 import { Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
 import { useAutoSync } from '../src/services/syncQueue';
 import { BottomNav } from '../src/modules/shared/BottomNav';
 import * as Notifications from 'expo-notifications';
 import { syncSavingReminders } from '../src/services/notificationService';
+import { ToastHost } from '../src/modules/shared/ToastHost';
 
 Notifications.setNotificationHandler({
   handleNotification: async () => {
@@ -43,10 +44,15 @@ const CustomTheme = {
 
 export default function RootLayout() {
   const [loaded] = useFonts({
-    Inter: Inter_400Regular,
-    Inter_Medium: Inter_500Medium,
-    Inter_SemiBold: Inter_600SemiBold,
-    Inter_Bold: Inter_700Bold,
+    // Orbit brand: Space Grotesk for display, Nunito Sans for body (see src/constants/theme.ts FONTS)
+    SpaceGrotesk: SpaceGrotesk_400Regular,
+    SpaceGrotesk_Medium: SpaceGrotesk_500Medium,
+    SpaceGrotesk_SemiBold: SpaceGrotesk_600SemiBold,
+    SpaceGrotesk_Bold: SpaceGrotesk_700Bold,
+    NunitoSans: NunitoSans_400Regular,
+    NunitoSans_Medium: NunitoSans_500Medium,
+    NunitoSans_SemiBold: NunitoSans_600SemiBold,
+    NunitoSans_Bold: NunitoSans_700Bold,
   });
 
   const [dbInitialized, setDbInitialized] = useState(false);
@@ -93,30 +99,8 @@ export default function RootLayout() {
   return (
     <ThemeProvider value={CustomTheme}>
       <GestureHandlerRootView style={{ flex: 1, backgroundColor: '#050505' }}>
-        <BottomSheetModalProvider>
           <StatusBar style="light" />
-          {Platform.OS !== 'web' && (
-            <Toaster 
-              theme="dark" 
-              toastOptions={{
-                style: {
-                  backgroundColor: 'rgba(20, 20, 20, 0.95)',
-                  borderRadius: 16,
-                  borderWidth: 1,
-                  borderColor: 'rgba(255, 255, 255, 0.08)',
-                },
-                titleStyle: {
-                  color: '#FFFFFF',
-                  fontWeight: '600',
-                  fontSize: 14,
-                },
-                descriptionStyle: {
-                  color: 'rgba(255,255,255,0.60)',
-                  fontSize: 12,
-                }
-              }} 
-            />
-          )}
+          <ToastHost />
           <Stack
             screenOptions={{
               headerShown: false,
@@ -127,7 +111,6 @@ export default function RootLayout() {
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           </Stack>
           <BottomNav />
-        </BottomSheetModalProvider>
       </GestureHandlerRootView>
     </ThemeProvider>
   );

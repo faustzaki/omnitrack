@@ -1,3 +1,12 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* Body family comes from shims/react-native.js (Metro injects it into every
+   Text/TextInput as the first style entry). A CSS rule here cannot do that job:
+   RN-web turns style props into atomic classes, so any selector strong enough to
+   beat its default font would also beat per-component fontFamily. */
+html,
+body {
+  font-family: 'NunitoSans', system-ui, -apple-system, sans-serif;
+}

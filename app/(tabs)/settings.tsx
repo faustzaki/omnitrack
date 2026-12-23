@@ -1,19 +1,17 @@
 // app/(tabs)/settings.tsx
 import React, { useState, useRef } from 'react';
-import { View, Text, ScrollView, TextInput, TouchableOpacity, Alert, ActivityIndicator, Dimensions, FlatList, Modal } from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity, Alert, ActivityIndicator, Dimensions, FlatList, Modal, Platform, Image } from 'react-native';
 import { useSettingsStore } from '../../src/stores/settingsStore';
 import { GlassCard } from '../../src/modules/shared/GlassCard';
 import { ScreenGradient } from '../../src/modules/shared/ScreenGradient';
+import { FadeInView } from '../../src/modules/shared/FadeInView';
 import { Feather } from '@expo/vector-icons';
-import { clearAllData, upsertSettings, getPendingSync } from '../../src/services/localDb';
+import { clearAllData } from '../../src/services/localDb';
 import * as Haptics from 'expo-haptics';
 import { toast } from '../../src/lib/toast';
-import { flushToSupabase } from '../../src/services/syncQueue';
-import { supabase } from '../../src/services/supabase';
 import { exportBackupData, importBackupData } from '../../src/services/dataBackup';
 import * as WebBrowser from 'expo-web-browser';
-import { MotiView } from 'moti';
-import { Image } from 'expo-image';
+import { seedDummyData } from '../../src/data/dummyData';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -26,73 +24,17 @@ const AI_PERSONALITIES = [
 
 export default function SettingsScreen() {
   const {
-    userName,
     navbarOrder,
-    setUserName,
     setNavbarOrder,
     dailyTarget,
-    grabTarget,
-    hapticEnabled,
-    setHapticEnabled,
     aiPersonality,
-    setAiPersonality
+    setAiPersonality,
   } = useSettingsStore();
 
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteSuccess, setDeleteSuccess] = useState(false);
-  const [pendingSyncCount, setPendingSyncCount] = useState(0);
-  const [isSyncing, setIsSyncing] = useState(false);
   const [isLicenseModalVisible, setIsLicenseModalVisible] = useState(false);
   const flatListRef = useRef<FlatList>(null);
-
-  React.useEffect(() => {
-    checkPendingSync();
-  }, []);
-
-  const checkPendingSync = async () => {
-    try {
-      const tables = ['transactions', 'grab_logs', 'tasks', 'saving_goals', 'saving_records', 'settings'];
-      let total = 0;
-      for (const t of tables) {
-        const p = await getPendingSync(t as any);
-        total += p.length;
-      }
-      setPendingSyncCount(total);
-    } catch (e) {}
-  };
-
-  const handleForceSync = async () => {
-    if (isSyncing) return;
-    setIsSyncing(true);
-    try {
-      await flushToSupabase();
-      if (hapticEnabled) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      toast.success('Sinkronisasi selesai!');
-      checkPendingSync();
-    } catch (e) {
-      if (hapticEnabled) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      toast.error('Gagal sinkronisasi.');
-    } finally {
-      setIsSyncing(false);
-    }
-  };
-
-  const syncSettingsToDb = async (newSettings: any) => {
-    try {
-      const userRes = await supabase.auth.getUser();
-      const userId = userRes.data.user?.id || 'default-user';
-      await upsertSettings({
-        id: 'user_settings',
-        user_id: userId,
-        daily_target: newSettings.dailyTarget ?? dailyTarget,
-        grab_target: newSettings.grabTarget ?? grabTarget,
-        haptic_enabled: newSettings.hapticEnabled ?? hapticEnabled
-      });
-      checkPendingSync();
-    } catch (e) {
-      console.error(e);
-    }
-  };
 
   const handleDeleteAllData = () => {
     Alert.alert(
@@ -158,42 +100,23 @@ export default function SettingsScreen() {
   };
 
   const openRepo = async () => {
-    await WebBrowser.openBrowserAsync('https://github.com/faust/omnitrack'); 
+    await WebBrowser.openBrowserAsync('https://github.com/faust/omnitrack');
   };
 
   return (
     <ScreenGradient>
-      <ScrollView className="flex-1" contentContainerStyle={{ padding: 16, paddingBottom: 128 }} showsVerticalScrollIndicator={false}>
-        <Text className="text-3xl font-extrabold text-primary mb-6 mt-8">Pengaturan</Text>
+      <ScrollView className="flex-1" contentContainerStyle={{ padding: 16, paddingBottom: 220 }} showsVerticalScrollIndicator={false}>
+        <FadeInView>
+          <Text className="text-3xl font-extrabold text-primary mb-1 mt-8">Pengaturan</Text>
+          <Text className="text-xs text-muted mb-6 uppercase tracking-wider">Kontrol & data</Text>
+        </FadeInView>
 
-        {/* PROFIL */}
-        <View className="mb-6">
-          <Text className="text-xs font-semibold text-secondary mb-2 uppercase tracking-wider">Profil</Text>
-          <GlassCard className="mb-3">
-            <View className="flex-row items-center mb-2">
-              <View className="w-8 h-8 rounded-full bg-glass border border-glass-border items-center justify-center mr-3">
-                <Feather name="user" color="#FFFFFF" size={16} />
-              </View>
-              <View className="flex-1">
-                <Text className="text-sm font-medium text-primary">Nama Pengguna</Text>
-                <Text className="text-[10px] text-muted mt-0.5">Nama tampilan di aplikasi</Text>
-              </View>
-            </View>
-            <TextInput
-              className="h-12 rounded-xl px-4 mt-2 text-sm text-primary bg-glass border border-glass-border"
-              placeholder="Masukkan nama Anda"
-              placeholderTextColor="#666"
-              value={userName}
-              onChangeText={setUserName}
-            />
-          </GlassCard>
-        </View>
 
         {/* AI PERSONALITY CAROUSEL */}
         <View className="mb-6">
           <Text className="text-xs font-semibold text-secondary mb-2 uppercase tracking-wider">AI Advisor Personality</Text>
           <Text className="text-xs text-muted mb-3">Geser untuk memilih gaya bicara asisten keuangan cerdasmu.</Text>
-          
+
           <FlatList
             ref={flatListRef}
             data={AI_PERSONALITIES}
@@ -211,13 +134,7 @@ export default function SettingsScreen() {
                   onPress={() => handleSelectPersonality(item.id)}
                   style={{ width: SCREEN_WIDTH * 0.75, marginRight: 16 }}
                 >
-                  <MotiView
-                    animate={{
-                      scale: isActive ? 1 : 0.95,
-                      opacity: isActive ? 1 : 0.6
-                    }}
-                    transition={{ type: 'spring', damping: 20, stiffness: 200 }}
-                  >
+                  <View>
                     <GlassCard className={`p-4 rounded-3xl overflow-hidden border ${isActive ? '' : 'border-glass-border'}`} style={isActive ? { borderColor: item.color } : {}}>
                       <View className="flex-row items-center mb-3">
                         <View className="w-10 h-10 rounded-full items-center justify-center mr-3 bg-glass" style={isActive ? { backgroundColor: `${item.color}25` } : {}}>
@@ -233,7 +150,7 @@ export default function SettingsScreen() {
                         <Text className="text-xs text-muted italic">{item.quote}</Text>
                       </View>
                     </GlassCard>
-                  </MotiView>
+                  </View>
                 </TouchableOpacity>
               );
             }}
@@ -244,9 +161,9 @@ export default function SettingsScreen() {
         <View className="mb-6">
           <Text className="text-xs font-semibold text-secondary mb-2 uppercase tracking-wider">Manajemen Data Offline</Text>
           <Text className="text-xs text-muted mb-3">Amankan data Anda dengan mengekspor atau mengimpor file cadangan JSON lokal.</Text>
-          
+
           <View className="flex-row gap-4 mt-2">
-            <TouchableOpacity 
+            <TouchableOpacity
               className="flex-1 rounded-3xl border border-glass-border py-6 items-center justify-center"
               style={{ backgroundColor: 'rgba(255, 255, 255, 0.04)' }}
               activeOpacity={0.8}
@@ -259,14 +176,14 @@ export default function SettingsScreen() {
               <Text className="text-primary text-sm font-semibold">Ekspor Data</Text>
             </TouchableOpacity>
 
-            <TouchableOpacity 
+            <TouchableOpacity
               className="flex-1 rounded-3xl border border-glass-border py-6 items-center justify-center"
               style={{ backgroundColor: 'rgba(255, 255, 255, 0.04)' }}
               activeOpacity={0.8}
               onPress={() => {
                 Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
                 importBackupData(() => {
-                  checkPendingSync();
+                  // checkPendingSync removed
                 });
               }}
             >
@@ -276,57 +193,6 @@ export default function SettingsScreen() {
           </View>
         </View>
 
-        {/* SYSTEM */}
-        <View className="mb-6">
-          <Text className="text-xs font-semibold text-secondary mb-2 uppercase tracking-wider">Sistem</Text>
-          <GlassCard>
-            <View className="flex-row justify-between items-center py-1">
-              <View className="flex-1 mr-4">
-                <Text className="text-sm font-medium text-primary">Haptic Feedback</Text>
-                <Text className="text-[10px] text-muted mt-0.5">Getaran saat berinteraksi dengan UI</Text>
-              </View>
-              <TouchableOpacity
-                className={`w-12 h-6 rounded-full justify-center px-1 ${hapticEnabled ? 'bg-accent-green' : 'bg-glass-border'}`}
-                onPress={() => {
-                  const newVal = !hapticEnabled;
-                  setHapticEnabled(newVal);
-                  if (newVal) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-                  syncSettingsToDb({ hapticEnabled: newVal });
-                }}
-              >
-                <View className={`w-4 h-4 bg-white rounded-full ${hapticEnabled ? 'self-end' : 'self-start'}`} />
-              </TouchableOpacity>
-            </View>
-          </GlassCard>
-        </View>
-
-        {/* SYNC & CLOUD */}
-        <View className="mb-6">
-          <Text className="text-xs font-semibold text-secondary mb-2 uppercase tracking-wider">Cloud Sync</Text>
-          <GlassCard>
-            <View className="flex-row justify-between items-center mb-4">
-              <View>
-                <Text className="text-sm font-medium text-primary mb-1">Status Antrean</Text>
-                <Text className="text-xs text-muted">
-                  {pendingSyncCount > 0 ? `${pendingSyncCount} data belum tersinkronisasi` : 'Semua data telah sinkron'}
-                </Text>
-              </View>
-              <View className={`w-3 h-3 rounded-full ${pendingSyncCount > 0 ? 'bg-accent-amber' : 'bg-accent-green'}`} />
-            </View>
-            
-            <TouchableOpacity
-              className={`flex-row items-center justify-center bg-glass border border-glass-border py-3 rounded-xl ${isSyncing ? 'opacity-60' : ''}`}
-              onPress={handleForceSync}
-              disabled={isSyncing}
-            >
-              {isSyncing ? (
-                <ActivityIndicator color="#FFF" size="small" />
-              ) : (
-                <Text className="text-primary text-sm font-semibold">Paksa Sinkronisasi (Force Sync)</Text>
-              )}
-            </TouchableOpacity>
-          </GlassCard>
-        </View>
 
         {/* NAVIGATION */}
         <View className="mb-6">
@@ -365,6 +231,27 @@ export default function SettingsScreen() {
             Tombol di bawah ini untuk keperluan testing. Hati-hati!
           </Text>
 
+          <View className="mb-4">
+            <TouchableOpacity
+              className="rounded-3xl border border-glass-border py-4 items-center justify-center bg-glass"
+              activeOpacity={0.8}
+              onPress={async () => {
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                try {
+                  await seedDummyData();
+                  toast.success('Dummy data berhasil ditambahkan. Silakan reload aplikasi.');
+                } catch (e) {
+                  toast.error('Gagal menambahkan dummy data.');
+                }
+              }}
+            >
+              <View className="flex-row items-center">
+                <Feather name="database" color="#00E676" size={18} style={{ marginRight: 8 }} />
+                <Text className="text-primary text-sm font-semibold">Inject Dummy Data</Text>
+              </View>
+            </TouchableOpacity>
+          </View>
+
           <GlassCard className="border-accent-red/30 bg-accent-red/5">
             <View className="gap-3">
               <View className="flex-row items-start">
@@ -372,7 +259,7 @@ export default function SettingsScreen() {
                 <View className="flex-1">
                   <Text className="text-sm font-semibold text-accent-red mb-1">Hapus Semua Data</Text>
                   <Text className="text-xs text-muted leading-tight">
-                    Menghapus seluruh transaksi, log Grab, tugas, tabungan, dan riwayat chat. Tidak bisa dikembalikan.
+                    Menghapus seluruh transaksi, tugas, tabungan, dan riwayat chat. Tidak bisa dikembalikan.
                   </Text>
                 </View>
               </View>
@@ -405,43 +292,45 @@ export default function SettingsScreen() {
 
         {/* APP INFO FOOTER */}
         <View className="mt-6 mb-8 items-center">
-          <Image 
-            source={require('../../assets/images/Omnitrack Logo.svg')} 
-            style={{ width: 64, height: 64, marginBottom: 16 }} 
-            contentFit="contain"
-            transition={300}
+          <Image
+            source={require('../../assets/images/omnitrack-icon.png')}
+            style={{ width: 64, height: 64, marginBottom: 16 }}
+            resizeMode="contain"
           />
-          <Image 
-            source={require('../../assets/images/OmniTrack Typo.svg')} 
-            style={{ width: 140, height: 24, marginBottom: 8 }} 
-            contentFit="contain"
+          <Image
+            source={require('../../assets/images/omnitrack-typo.png')}
+            style={{ width: 140, height: 34, marginBottom: 8 }}
+            resizeMode="contain"
           />
-          <Text className="text-[10px] text-secondary tracking-widest uppercase mb-8">Versi 1.0.0 (Build 1)</Text>
-          
+          <Text className="text-[10px] text-secondary tracking-widest uppercase mb-8">V 1.0</Text>
+
           <View className="flex-row justify-center w-full gap-4 mb-8">
-            <TouchableOpacity 
+            <TouchableOpacity
               className="flex-row items-center justify-center bg-glass border border-glass-border py-2 px-5 rounded-full"
               onPress={() => setIsLicenseModalVisible(true)}
             >
               <Feather name="shield" color="#888" size={14} style={{ marginRight: 8 }} />
-              <Text className="text-xs font-medium text-primary">Lisensi</Text>
+              <Text className="text-xs font-medium text-primary">Licenced</Text>
             </TouchableOpacity>
 
-            <TouchableOpacity 
+            <TouchableOpacity
               className="flex-row items-center justify-center bg-glass border border-glass-border py-2 px-5 rounded-full"
               onPress={openRepo}
             >
               <Feather name="github" color="#888" size={14} style={{ marginRight: 8 }} />
-              <Text className="text-xs font-medium text-primary">Repositori</Text>
+              <Text className="text-xs font-medium text-primary">Repository</Text>
             </TouchableOpacity>
           </View>
-          
+
           <Text className="text-xs text-center text-muted leading-relaxed opacity-80 px-4">
-            Aplikasi Manajemen Keuangan Pribadi & Logistik Kendaraan.{"\n"}
-            Dikembangkan untuk efisiensi pelacakan finansial harian Anda.
+            Personal Finance & Vehicle Logistics Management Application.{"\n"}
+            Developed for the efficiency of your daily financial tracking.
           </Text>
-          <Text className="text-[10px] text-center text-muted mt-3 opacity-50 font-medium">
-            Hak Cipta © 2026 Faust & Gemini
+          <Text className="text-[10px] text-center text-muted mt-6 opacity-50 font-medium">
+            Copyright © 2026 Omnitrack.
+          </Text>
+          <Text className="text-[10px] text-center text-muted mt-1 opacity-50 font-medium">
+            All rights reserved.
           </Text>
         </View>
 
@@ -451,11 +340,11 @@ export default function SettingsScreen() {
       <Modal
         visible={isLicenseModalVisible}
         transparent={true}
-        animationType="fade"
+        animationType="none"
         onRequestClose={() => setIsLicenseModalVisible(false)}
       >
         <View className="flex-1 bg-black/70 justify-center items-center px-6">
-          <View 
+          <View
             className="w-full bg-[#111] rounded-3xl p-6 border border-glass-border max-h-[70%]"
           >
             <View className="flex-row items-center justify-center mb-4">
@@ -464,7 +353,7 @@ export default function SettingsScreen() {
             </View>
             <ScrollView showsVerticalScrollIndicator={false} className="mb-6">
               <Text className="text-xs text-secondary leading-relaxed text-justify">
-                Copyright (c) 2026 Faust & Gemini AI
+                Copyright (c) 2026 Omnitrack.
                 {'\n\n'}
                 Permission is hereby granted, free of charge, to any person obtaining a copy
                 of this software and associated documentation files (the "Software"), to deal

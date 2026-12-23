@@ -1,4 +1,4 @@
-import * as FileSystem from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import * as DocumentPicker from 'expo-document-picker';
 import { Alert } from 'react-native';
@@ -68,7 +68,7 @@ export const importBackupData = async (onSuccess: () => void) => {
 
     if (result.canceled) return;
     
-    const fileUri = result.assets[0].uri;
+    const fileUri = result.assets[0]!.uri;
     const fileContent = await FileSystem.readAsStringAsync(fileUri, {
       encoding: FileSystem.EncodingType.UTF8
     });

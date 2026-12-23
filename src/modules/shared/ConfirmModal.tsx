@@ -1,8 +1,5 @@
 import React from 'react';
 import { View, Text, TouchableOpacity, Modal, StyleSheet } from 'react-native';
-import { BlurView } from 'expo-blur';
-import { MotiView } from 'moti';
-import { MotiPressable } from 'moti/interactions';
 import { CheckCircle2, AlertTriangle, Info, Check } from 'lucide-react-native';
 import { useThemeColors } from '../../constants/theme';
 import { MetallicGradient } from './MetallicGradient';
@@ -59,15 +56,12 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
     <Modal
       visible={visible}
       transparent={true}
-      animationType="fade"
+      animationType="none"
       onRequestClose={onCancel}
     >
       <View style={StyleSheet.absoluteFill}>
-        <BlurView intensity={80} tint={isDark ? "dark" : "light"} style={styles.overlay}>
-          <MotiView
-            from={{ opacity: 0, translateY: 20, scale: 0.95 }}
-            animate={{ opacity: 1, translateY: 0, scale: 1 }}
-            transition={{ type: 'spring', damping: 20, stiffness: 150 }}
+        <View style={styles.overlay}>
+          <View
             style={[
               styles.card,
               {
@@ -105,8 +99,8 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
                 </MetallicGradient>
               </TouchableOpacity>
             </View>
-          </MotiView>
-        </BlurView>
+          </View>
+        </View>
       </View>
     </Modal>
   );

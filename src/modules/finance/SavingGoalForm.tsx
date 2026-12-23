@@ -1,7 +1,6 @@
 // src/modules/finance/SavingGoalForm.tsx
 import React, { useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, ScrollView, ActivityIndicator } from 'react-native';
-import Animated, { LinearTransition } from 'react-native-reanimated';
+import { View, Text, TextInput, TouchableOpacity, Pressable, ScrollView, ActivityIndicator } from 'react-native';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -9,7 +8,6 @@ import * as Haptics from 'expo-haptics';
 import { Banknote, Calendar, FileText, Target, Type } from 'lucide-react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { toast } from '../../lib/toast';
-import { MotiPressable } from 'moti/interactions';
 import { insertSavingGoal, insertSavingRecord } from '../../services/localDb';
 import { GlassCard } from '../shared/GlassCard';
 import { MetallicGradient } from '../shared/MetallicGradient';
@@ -239,7 +237,7 @@ export const SavingGoalForm = () => {
         {errors.source && <Text className="text-xs text-accent-red mt-1">{errors.source.message}</Text>}
 
         {selectedSource === 'Custom' && (
-          <Animated.View layout={LinearTransition} className="mt-3 border-b border-glass-border py-2">
+          <View className="mt-3 border-b border-glass-border py-2">
             <Controller
               control={control}
               name="custom_source"
@@ -255,7 +253,7 @@ export const SavingGoalForm = () => {
               )}
             />
             {errors.custom_source && <Text className="text-xs text-accent-red mt-1">{errors.custom_source.message}</Text>}
-          </Animated.View>
+          </View>
         )}
       </View>
 
@@ -339,12 +337,10 @@ export const SavingGoalForm = () => {
         {errors.note && <Text className="text-xs text-accent-red mt-1">{errors.note.message}</Text>}
       </View>
 
-      <MotiPressable
+      <Pressable
         onPress={handleSubmit(onSubmit)}
         disabled={submitting}
-        style={[{ marginTop: 8, borderRadius: 12, overflow: 'hidden' }, submitting && { opacity: 0.6 }]}
-        animate={({ pressed }) => { 'worklet'; return { scale: pressed && !submitting ? 0.95 : 1 }; }}
-        transition={{ type: 'timing', duration: 150 }}
+        style={({ pressed }) => [{ marginTop: 8, borderRadius: 12, overflow: 'hidden' }, pressed && { opacity: 0.85 }, submitting && { opacity: 0.6 }]}
       >
         <MetallicGradient className="py-3 items-center justify-center min-h-[50px]">
           {submitting ? (
@@ -353,7 +349,7 @@ export const SavingGoalForm = () => {
             <Text className="text-background font-semibold tracking-tight text-base">Simpan Target</Text>
           )}
         </MetallicGradient>
-      </MotiPressable>
+      </Pressable>
 
       <ConfirmModal 
         visible={isConfirmVisible}

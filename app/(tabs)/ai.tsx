@@ -5,9 +5,7 @@ import {
   FlatList, Platform, ActivityIndicator, Image,
   Keyboard, ScrollView, Alert, Modal
 } from 'react-native';
-import Animated, { useAnimatedStyle, withTiming, Easing, FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { BlurView } from 'expo-blur';
 import { Send, Camera, Image as ImageIcon, Trash2 } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import * as ImagePicker from 'expo-image-picker';
@@ -15,9 +13,10 @@ import { useNetInfo } from '@react-native-community/netinfo';
 
 import { MetallicGradient } from '../../src/modules/shared/MetallicGradient';
 import { ScreenGradient } from '../../src/modules/shared/ScreenGradient';
-import { useThemeColors } from '../../src/constants/theme';
+import theme, { useThemeColors } from '../../src/constants/theme';
+import { FadeInView } from '../../src/modules/shared/FadeInView';
 import { OmniAILogo, OmniAITypo } from '../../src/modules/shared/BrandAssets';
-import { getChatHistory, insertChatMessage, updateChatMessagePreview, insertTransaction, insertGrabLog, clearChatHistory } from '../../src/services/localDb';
+import { getChatHistory, insertChatMessage, updateChatMessagePreview, insertTransaction, clearChatHistory } from '../../src/services/localDb';
 import { sendMessageToGemini } from '../../src/services/aiService';
 import { ChatMessage } from '../../src/types';
 
@@ -61,14 +60,7 @@ export default function AIScreen() {
     };
   }, []);
 
-  const animatedKeyboardStyle = useAnimatedStyle(() => {
-    return {
-      paddingBottom: withTiming(keyboardHeight, {
-        duration: Platform.OS === 'ios' ? 250 : 150,
-        easing: Easing.out(Easing.ease)
-      })
-    };
-  }, [keyboardHeight]);
+  const animatedKeyboardStyle = { paddingBottom: keyboardHeight };
 
   const loadHistory = async () => {
     try {
@@ -221,16 +213,6 @@ export default function AIScreen() {
             note: payload.data.note || '',
             date: new Date().toISOString().split('T')[0] || '',
           });
-        } else if (payload.action === 'record_grab') {
-          await insertGrabLog({
-            id: Date.now().toString(),
-            user_id: 'default-user',
-            date: new Date().toISOString().split('T')[0] || '',
-            net_income: Number(payload.data.net_income),
-            tips: Number(payload.data.tips),
-            fuel_cost: Number(payload.data.fuel_cost),
-            note: payload.data.note || '',
-          });
         }
 
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -262,7 +244,7 @@ export default function AIScreen() {
     const isUser = item.sender === 'user';
 
     return (
-      <Animated.View entering={FadeInDown.springify().damping(20).stiffness(90)} style={[styles.messageRow, isUser ? styles.messageRowUser : styles.messageRowAi]}>
+      <View style={[styles.messageRow, isUser ? styles.messageRowUser : styles.messageRowAi]}>
         {!isUser && (
           <View style={[styles.avatar, { backgroundColor: `${colors.GRAY}20`, padding: 4 }]}>
             <OmniAILogo width={16} height={19} />
@@ -291,27 +273,18 @@ export default function AIScreen() {
           {item.is_preview && item.preview_data ? (() => {
             try {
               const data = JSON.parse(item.preview_data);
-              const isGrab = data.action === 'record_grab';
-              const isIncome = isGrab || data.data.type === 'income';
-              const title = isGrab ? 'Catat Log Grab' : 'Catat Transaksi';
+              const isIncome = data.data.type === 'income';
+              const title = 'Catat Transaksi';
 
               return (
                 <View style={[styles.previewCard, { backgroundColor: isDark ? 'rgba(0,0,0,0.2)' : 'rgba(255,255,255,0.5)' }]}>
                   <Text style={[styles.previewTitle, { color: colors.TEXT_PRIMARY }]}>{title}</Text>
 
-                  {isGrab ? (
-                    <>
-                      <Text style={[styles.previewDetail, { color: colors.TEXT_SECONDARY }]}>Pendapatan Bersih: Rp {Number(data.data.net_income).toLocaleString('id-ID')}</Text>
-                      <Text style={[styles.previewDetail, { color: colors.TEXT_SECONDARY }]}>Tips: Rp {Number(data.data.tips).toLocaleString('id-ID')}</Text>
-                      <Text style={[styles.previewDetail, { color: colors.TEXT_SECONDARY }]}>Bensin: Rp {Number(data.data.fuel_cost).toLocaleString('id-ID')}</Text>
-                    </>
-                  ) : (
-                    <>
-                      <Text style={[styles.previewDetail, { color: colors.TEXT_SECONDARY }]}>Tipe: <Text style={{ color: isIncome ? colors.GREEN : colors.RED, fontWeight: 'bold' }}>{isIncome ? 'Pemasukan' : 'Pengeluaran'}</Text></Text>
-                      <Text style={[styles.previewDetail, { color: colors.TEXT_SECONDARY }]}>Nominal: Rp {Number(data.data.amount).toLocaleString('id-ID')}</Text>
-                      <Text style={[styles.previewDetail, { color: colors.TEXT_SECONDARY }]}>Kategori: {data.data.category}</Text>
-                    </>
-                  )}
+                  <>
+                    <Text style={[styles.previewDetail, { color: colors.TEXT_SECONDARY }]}>Tipe: <Text style={{ color: isIncome ? colors.GREEN : colors.RED, fontWeight: 'bold' }}>{isIncome ? 'Pemasukan' : 'Pengeluaran'}</Text></Text>
+                    <Text style={[styles.previewDetail, { color: colors.TEXT_SECONDARY }]}>Nominal: Rp {Number(data.data.amount).toLocaleString('id-ID')}</Text>
+                    <Text style={[styles.previewDetail, { color: colors.TEXT_SECONDARY }]}>Kategori: {data.data.category}</Text>
+                  </>
 
                   {data.data.note && (
                     <Text style={[styles.previewDetail, { color: colors.TEXT_SECONDARY, fontStyle: 'italic', marginTop: 4 }]}>"{data.data.note}"</Text>
@@ -341,32 +314,39 @@ export default function AIScreen() {
           })() : null}
 
         </View>
-      </Animated.View>
+      </View>
     );
   };
 
   return (
     <ScreenGradient style={styles.container}>
-      {/* Header */}
-      <View style={[styles.header, { paddingTop: insets.top + 16, borderBottomColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)' }]}>
-        <View style={styles.headerTitleContainer}>
-          <OmniAILogo width={20} height={24} />
-          <OmniAITypo width={62} height={15} style={{ marginLeft: 6 }} />
+      {/* Header — FadeIn header, kena grain strip dari ScreenGradient */}
+      <FadeInView>
+        <View style={[styles.header, { paddingTop: insets.top + 16, borderBottomColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)' }]}>
+          <View style={styles.headerTitleContainer}>
+            <View style={styles.headerSquircle}>
+              <OmniAILogo width={18} height={22} />
+            </View>
+            <View style={{ marginLeft: 10 }}>
+              <OmniAITypo width={62} height={15} />
+              <Text style={styles.headerSub}>Asisten keuangan</Text>
+            </View>
+          </View>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <Text style={styles.quotaText}>Gemini Flash (Gratis)</Text>
+            {messages.length > 0 && (
+              <TouchableOpacity
+                onPress={handleClearChat}
+                style={{ padding: 6, backgroundColor: 'rgba(255,82,82,0.15)', borderRadius: 8 }}
+              >
+                <Trash2 color={colors.RED} size={18} />
+              </TouchableOpacity>
+            )}
+          </View>
         </View>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          <Text style={styles.quotaText}>Gemini Flash (Gratis)</Text>
-          {messages.length > 0 && (
-            <TouchableOpacity
-              onPress={handleClearChat}
-              style={{ padding: 6, backgroundColor: 'rgba(255,82,82,0.15)', borderRadius: 8 }}
-            >
-              <Trash2 color={colors.RED} size={18} />
-            </TouchableOpacity>
-          )}
-        </View>
-      </View>
+      </FadeInView>
 
-      <Animated.View style={[{ flex: 1 }, animatedKeyboardStyle]}>
+      <View style={[{ flex: 1 }, animatedKeyboardStyle]}>
         {messages.length === 0 && !isTyping ? (
           <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }} showsVerticalScrollIndicator={false}>
             <View style={styles.welcomeContainer}>
@@ -384,7 +364,7 @@ export default function AIScreen() {
               <View style={styles.suggestionsGrid}>
                 {[
                   "Catat makan siang 35rb",
-                  "Log Grab bersih 150rb",
+                  "Catat gaji 2jt",
                   "Tips berhemat bulan ini",
                   "Buatkan rencana budget"
                 ].map((prompt, idx) => (
@@ -408,7 +388,7 @@ export default function AIScreen() {
             data={messages}
             keyExtractor={(item) => item.id}
             renderItem={renderMessage}
-            contentContainerStyle={[styles.listContent, { paddingBottom: 100 }]} // padding for bottom nav
+            contentContainerStyle={[styles.listContent, { paddingBottom: 120 }]} // padding for bottom nav
             inverted // To start from bottom
             showsVerticalScrollIndicator={false}
             ListHeaderComponent={isTyping ? (
@@ -440,19 +420,12 @@ export default function AIScreen() {
         )}
 
         {/* Input Area Wrapper */}
-        <BlurView
-          intensity={80}
-          tint={isDark ? "dark" : "light"}
-          style={[{
-            borderTopWidth: 1,
-            borderTopColor: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)',
-          }]}
-        >
+        <View style={[{ backgroundColor: isDark ? 'rgba(10,10,10,0.96)' : 'rgba(250,250,248,0.96)' }]}>
           {/* Quick Suggestion Chips (Visible if there's history and not typing) */}
           {messages.length > 0 && inputText.length === 0 && !isKeyboardVisible && !attachedImage && (
             <View style={{ marginTop: 12 }}>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, gap: 8 }}>
-                {["Catat makan 35rb", "Log Grab 150rb", "Tips berhemat", "Analisa pengeluaran"].map((prompt, idx) => (
+                {["Catat makan 35rb", "Catat bensin 50rb", "Tips berhemat", "Analisa pengeluaran"].map((prompt, idx) => (
                   <TouchableOpacity
                     key={idx}
                     style={[styles.chipBtn, {
@@ -512,31 +485,31 @@ export default function AIScreen() {
               </MetallicGradient>
             </TouchableOpacity>
           </View>
-        </BlurView>
+        </View>
 
         {/* Offline Warning Overlay */}
         {isOffline && (
           <View style={StyleSheet.absoluteFill}>
-            <BlurView intensity={30} tint="dark" style={styles.offlineOverlay}>
+            <View style={styles.offlineOverlay}>
               <View style={[styles.offlineCard, { backgroundColor: isDark ? '#1C1C1E' : '#FFFFFF' }]}>
                 <Text style={[styles.offlineTitle, { color: colors.TEXT_PRIMARY }]}>Kamu Sedang Offline</Text>
                 <Text style={[styles.offlineDesc, { color: colors.TEXT_SECONDARY }]}>
                   Fitur AI Advisor memerlukan koneksi internet untuk dapat digunakan.
                 </Text>
               </View>
-            </BlurView>
+            </View>
           </View>
         )}
         {/* Custom Clear Chat Modal */}
         <Modal
           visible={isClearDialogVisible}
           transparent={true}
-          animationType="fade"
+          animationType="none"
           onRequestClose={() => setClearDialogVisible(false)}
         >
           <View style={StyleSheet.absoluteFill}>
-            <BlurView intensity={80} tint={isDark ? "dark" : "light"} style={styles.offlineOverlay}>
-              <Animated.View entering={FadeInDown.duration(200)} style={[styles.offlineCard, { backgroundColor: isDark ? 'rgba(20,20,20,0.95)' : 'rgba(255,255,255,0.95)', borderColor: isDark ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.15)', borderWidth: 1 }]}>
+            <View style={styles.offlineOverlay}>
+              <View style={[styles.offlineCard, { backgroundColor: isDark ? 'rgba(20,20,20,0.95)' : 'rgba(255,255,255,0.95)', borderColor: isDark ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.15)', borderWidth: 1 }]}>
                 <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: 'rgba(255,82,82,0.15)', justifyContent: 'center', alignItems: 'center', marginBottom: 16 }}>
                   <Trash2 color={colors.RED} size={32} />
                 </View>
@@ -559,11 +532,11 @@ export default function AIScreen() {
                     <Text style={{ color: '#FFFFFF', fontWeight: 'bold' }}>Hapus</Text>
                   </TouchableOpacity>
                 </View>
-              </Animated.View>
-            </BlurView>
+              </View>
+            </View>
           </View>
         </Modal>
-      </Animated.View>
+      </View>
     </ScreenGradient>
   );
 }
@@ -582,6 +555,23 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+  },
+  headerSquircle: {
+    width: 40,
+    height: 40,
+    borderRadius: 12, // squircle mark
+    backgroundColor: 'rgba(245,240,220,0.06)',
+    borderWidth: 1,
+    borderColor: 'rgba(245,240,220,0.08)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  headerSub: {
+    fontSize: theme.fontSize.xs,
+    color: 'rgba(245,240,220,0.38)',
+    marginTop: 2,
+    textTransform: 'uppercase',
+    letterSpacing: 1,
   },
   headerTitle: {
     fontSize: 18,

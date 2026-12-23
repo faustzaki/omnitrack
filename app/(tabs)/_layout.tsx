@@ -6,6 +6,9 @@ export default function TabLayout() {
       screenOptions={{
         headerShown: false,
         tabBarStyle: { display: 'none' },
+        // tab switch instan: transisi animasi bawaan dimatikan
+        animation: 'none',
+        lazy: false,
       }}
     >
       <Tabs.Screen

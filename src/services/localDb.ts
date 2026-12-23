@@ -22,6 +22,7 @@ import type {
   SettingsRow,
   InsertSettingsPayload,
   SyncableTable,
+  TaskRepeatType,
 } from '../types';
 
 // ────────────────────────────────────────────────────────────
@@ -94,15 +95,27 @@ export async function initDB(): Promise<void> {
       );
 
       CREATE TABLE IF NOT EXISTS tasks (
-        id           TEXT PRIMARY KEY NOT NULL,
-        user_id      TEXT NOT NULL,
-        title        TEXT NOT NULL,
-        is_completed INTEGER DEFAULT 0,
-        synced       INTEGER DEFAULT 0,
-        sync_action  TEXT DEFAULT 'INSERT',
-        created_at   TEXT DEFAULT (datetime('now')),
-        expires_at   TEXT,
-        notification_id TEXT
+        id                   TEXT PRIMARY KEY NOT NULL,
+        user_id              TEXT NOT NULL,
+        title                TEXT NOT NULL,
+        is_completed         INTEGER DEFAULT 0,
+        notes                TEXT,
+        due_date             TEXT,
+        due_time             TEXT,
+        priority             TEXT DEFAULT 'medium',
+        reminder_type        TEXT DEFAULT 'none',
+        repeat_type          TEXT DEFAULT 'none',
+        repeat_custom_config TEXT,
+        expires_at           TEXT,
+        notification_id      TEXT,
+        completed_at         TEXT,
+        series_id            TEXT,
+        source_task_id       TEXT,
+        updated_at           TEXT,
+        reminder_advance     INTEGER,
+        synced               INTEGER DEFAULT 0,
+        sync_action          TEXT DEFAULT 'INSERT',
+        created_at           TEXT DEFAULT (datetime('now'))
       );
 
       CREATE TABLE IF NOT EXISTS saving_goals (
@@ -153,16 +166,29 @@ export async function initDB(): Promise<void> {
       );
     `);
 
-    // Migration for existing tables
-    try {
-      await db.execAsync(`ALTER TABLE tasks ADD COLUMN expires_at TEXT;`);
-    } catch (e) {
-      // Column might already exist, ignore error
-    }
-    try {
-      await db.execAsync(`ALTER TABLE tasks ADD COLUMN notification_id TEXT;`);
-    } catch (e) {
-      // Column might already exist, ignore error
+    // Migration for existing tables — safely add columns that may not exist yet
+    const taskMigrationColumns = [
+      'ALTER TABLE tasks ADD COLUMN expires_at TEXT',
+      'ALTER TABLE tasks ADD COLUMN notification_id TEXT',
+      'ALTER TABLE tasks ADD COLUMN reminder_advance INTEGER',
+      'ALTER TABLE tasks ADD COLUMN notes TEXT',
+      'ALTER TABLE tasks ADD COLUMN due_date TEXT',
+      'ALTER TABLE tasks ADD COLUMN due_time TEXT',
+      "ALTER TABLE tasks ADD COLUMN priority TEXT DEFAULT 'medium'",
+      "ALTER TABLE tasks ADD COLUMN reminder_type TEXT DEFAULT 'none'",
+      "ALTER TABLE tasks ADD COLUMN repeat_type TEXT DEFAULT 'none'",
+      'ALTER TABLE tasks ADD COLUMN repeat_custom_config TEXT',
+      'ALTER TABLE tasks ADD COLUMN completed_at TEXT',
+      'ALTER TABLE tasks ADD COLUMN series_id TEXT',
+      'ALTER TABLE tasks ADD COLUMN source_task_id TEXT',
+      'ALTER TABLE tasks ADD COLUMN updated_at TEXT',
+    ];
+    for (const sql of taskMigrationColumns) {
+      try {
+        await db.execAsync(`${sql};`);
+      } catch (_e) {
+        // Column might already exist, ignore error
+      }
     }
   } catch (error: unknown) {
     const message =
@@ -333,14 +359,52 @@ export async function deleteGrabLog(id: string): Promise<void> {
 // 4. CRUD — Tasks
 // ────────────────────────────────────────────────────────────
 
+/**
+ * Inserts a new task into the local SQLite database.
+ * For recurring tasks, series_id is auto-set to the task's own id if not provided.
+ */
 export async function insertTask(payload: InsertTaskPayload): Promise<void> {
   try {
     const db = await getDb();
-    const createdAt = new Date().toISOString();
+    const now = new Date().toISOString();
+    const createdAt = now;
+    const updatedAt = payload.updated_at ?? now;
+
+    // For new recurring tasks, set series_id to own id if not already part of a series
+    const seriesId = payload.series_id ?? (
+      payload.repeat_type && payload.repeat_type !== 'none' ? payload.id : null
+    );
+
     await db.runAsync(
-      `INSERT INTO tasks (id, user_id, title, is_completed, synced, sync_action, created_at, expires_at, notification_id)
-       VALUES (?, ?, ?, ?, 0, 'INSERT', ?, ?, ?)`,
-      [payload.id, payload.user_id, payload.title, payload.is_completed ? 1 : 0, createdAt, payload.expires_at ?? null, payload.notification_id ?? null]
+      `INSERT INTO tasks (
+        id, user_id, title, is_completed, notes,
+        due_date, due_time, priority, reminder_type,
+        repeat_type, repeat_custom_config, expires_at,
+        notification_id, completed_at, series_id,
+        source_task_id, updated_at, reminder_advance,
+        synced, sync_action, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'INSERT', ?)`,
+      [
+        payload.id,
+        payload.user_id,
+        payload.title,
+        payload.is_completed ? 1 : 0,
+        payload.notes ?? null,
+        payload.due_date ?? null,
+        payload.due_time ?? null,
+        payload.priority ?? 'medium',
+        payload.reminder_type ?? 'none',
+        payload.repeat_type ?? 'none',
+        payload.repeat_custom_config ?? null,
+        payload.expires_at ?? null,
+        payload.notification_id ?? null,
+        payload.completed_at ?? null,
+        seriesId,
+        payload.source_task_id ?? null,
+        updatedAt,
+        payload.reminder_advance ?? null,
+        createdAt,
+      ]
     );
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Unknown insert error';
@@ -348,11 +412,20 @@ export async function insertTask(payload: InsertTaskPayload): Promise<void> {
   }
 }
 
+/**
+ * Returns all tasks for a given user, ordered by due_date ASC (nulls last), then created_at DESC.
+ */
 export async function getTasksByUser(userId: string): Promise<TaskRow[]> {
   try {
     const db = await getDb();
     const rows = await db.getAllAsync<TaskRow>(
-      `SELECT * FROM tasks WHERE user_id = ? AND sync_action != 'DELETE' ORDER BY created_at DESC`,
+      `SELECT * FROM tasks
+       WHERE user_id = ? AND sync_action != 'DELETE'
+       ORDER BY
+         CASE WHEN due_date IS NULL THEN 1 ELSE 0 END,
+         due_date ASC,
+         due_time ASC,
+         created_at DESC`,
       [userId]
     );
     // Convert SQLite integer boolean back to boolean for JS
@@ -363,12 +436,31 @@ export async function getTasksByUser(userId: string): Promise<TaskRow[]> {
   }
 }
 
-export async function updateTaskStatus(id: string, is_completed: boolean): Promise<void> {
+/**
+ * Updates task completion status.
+ * Records completed_at timestamp when marking as complete.
+ */
+export async function updateTaskStatus(
+  id: string,
+  is_completed: boolean
+): Promise<void> {
   try {
     const db = await getDb();
+    const now = new Date().toISOString();
     await db.runAsync(
-      `UPDATE tasks SET is_completed = ?, sync_action = 'UPDATE', synced = 0 WHERE id = ?`,
-      [is_completed ? 1 : 0, id]
+      `UPDATE tasks SET
+        is_completed = ?,
+        completed_at = ?,
+        updated_at = ?,
+        sync_action = 'UPDATE',
+        synced = 0
+      WHERE id = ?`,
+      [
+        is_completed ? 1 : 0,
+        is_completed ? now : null,
+        now,
+        id,
+      ]
     );
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Unknown update error';
@@ -376,30 +468,164 @@ export async function updateTaskStatus(id: string, is_completed: boolean): Promi
   }
 }
 
-export async function updateTaskExpiresAt(id: string, expires_at: string): Promise<void> {
+/**
+ * Updates all editable task details.
+ */
+export async function updateTaskDetails(
+  id: string,
+  details: {
+    title: string;
+    notes?: string | null;
+    due_date?: string | null;
+    due_time?: string | null;
+    priority?: string | null;
+    reminder_type?: string | null;
+    repeat_type?: string | null;
+    repeat_custom_config?: string | null;
+    expires_at?: string | null;
+    reminder_advance?: number | null;
+  }
+): Promise<void> {
   try {
     const db = await getDb();
+    const now = new Date().toISOString();
     await db.runAsync(
-      `UPDATE tasks SET expires_at = ?, sync_action = 'UPDATE', synced = 0 WHERE id = ?`,
-      [expires_at, id]
+      `UPDATE tasks SET
+        title = ?, notes = ?, due_date = ?, due_time = ?,
+        priority = ?, reminder_type = ?, repeat_type = ?,
+        repeat_custom_config = ?, expires_at = ?,
+        reminder_advance = ?, updated_at = ?,
+        sync_action = 'UPDATE', synced = 0
+      WHERE id = ?`,
+      [
+        details.title,
+        details.notes ?? null,
+        details.due_date ?? null,
+        details.due_time ?? null,
+        details.priority ?? 'medium',
+        details.reminder_type ?? 'none',
+        details.repeat_type ?? 'none',
+        details.repeat_custom_config ?? null,
+        details.expires_at ?? null,
+        details.reminder_advance ?? null,
+        now,
+        id,
+      ]
     );
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Unknown update error';
-    throw new Error(`[localDb] updateTaskExpiresAt failed: ${message}`);
+    throw new Error(`[localDb] updateTaskDetails failed: ${message}`);
   }
 }
 
+/**
+ * Soft-marks a task for deletion.
+ * For recurring tasks (v1), this terminates the entire series
+ * since no future tasks will be spawned.
+ */
 export async function deleteTask(id: string): Promise<void> {
   try {
     const db = await getDb();
     await db.runAsync(
-      `UPDATE tasks SET sync_action = 'DELETE', synced = 0 WHERE id = ?`,
-      [id]
+      `UPDATE tasks SET sync_action = 'DELETE', synced = 0, updated_at = ? WHERE id = ?`,
+      [new Date().toISOString(), id]
     );
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Unknown delete error';
     throw new Error(`[localDb] deleteTask failed: ${message}`);
   }
+}
+
+// ────────────────────────────────────────────────────────────
+// 4b. Helper — Calculate Next Due Date for Recurring Tasks
+// ────────────────────────────────────────────────────────────
+
+/**
+ * Calculates the next due date based on repeat_type and the current due_date.
+ * Handles monthly overflow (e.g. Jan 31 → Feb 28).
+ * Returns the next due date as a YYYY-MM-DD string.
+ */
+export function calculateNextDueDate(
+  currentDueDate: string,
+  repeatType: TaskRepeatType,
+  repeatCustomConfig?: string | null
+): string {
+  const date = new Date(currentDueDate + 'T00:00:00');
+
+  switch (repeatType) {
+    case 'daily':
+      date.setDate(date.getDate() + 1);
+      break;
+
+    case 'weekly':
+      date.setDate(date.getDate() + 7);
+      break;
+
+    case 'monthly': {
+      const originalDay = date.getDate();
+      date.setMonth(date.getMonth() + 1);
+      // Handle overflow: e.g. Jan 31 → Mar 3 → fallback to Feb 28/29
+      if (date.getDate() !== originalDay) {
+        date.setDate(0); // Go back to last day of previous month
+      }
+      break;
+    }
+
+    case 'yearly': {
+      const originalDay = date.getDate();
+      date.setFullYear(date.getFullYear() + 1);
+      // Handle Feb 29 leap year edge case
+      if (date.getDate() !== originalDay) {
+        date.setDate(0);
+      }
+      break;
+    }
+
+    case 'custom': {
+      // Parse custom config: expects { days: number[] }
+      // where days are 0=Sunday, 1=Monday, ..., 6=Saturday
+      if (repeatCustomConfig) {
+        try {
+          const config = JSON.parse(repeatCustomConfig) as { days?: number[] };
+          if (config.days && config.days.length > 0) {
+            const sortedDays = [...config.days].sort((a, b) => a - b);
+            const currentDay = date.getDay();
+
+            // Find the next day in the cycle
+            let nextDay = sortedDays.find(d => d > currentDay);
+            if (nextDay !== undefined) {
+              date.setDate(date.getDate() + (nextDay - currentDay));
+            } else {
+              // Wrap to next week's first configured day
+              const daysUntilNext = 7 - currentDay + sortedDays[0];
+              date.setDate(date.getDate() + daysUntilNext);
+            }
+          } else {
+            // Fallback: +1 day if config is invalid
+            date.setDate(date.getDate() + 1);
+          }
+        } catch {
+          // Invalid JSON, fallback to +1 day
+          date.setDate(date.getDate() + 1);
+        }
+      } else {
+        // No config provided, fallback to +1 day
+        date.setDate(date.getDate() + 1);
+      }
+      break;
+    }
+
+    default:
+      // 'none' or unknown — should not be called, but return next day as safe fallback
+      date.setDate(date.getDate() + 1);
+      break;
+  }
+
+  // Format back to YYYY-MM-DD
+  const year = date.getFullYear();
+  const month = (date.getMonth() + 1).toString().padStart(2, '0');
+  const day = date.getDate().toString().padStart(2, '0');
+  return `${year}-${month}-${day}`;
 }
 
 // ────────────────────────────────────────────────────────────

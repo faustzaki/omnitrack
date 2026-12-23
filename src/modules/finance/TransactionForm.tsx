@@ -1,7 +1,6 @@
 // src/modules/finance/TransactionForm.tsx
 import React, { useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, ScrollView, ActivityIndicator } from 'react-native';
-import Animated, { LinearTransition } from 'react-native-reanimated';
+import { View, Text, TextInput, TouchableOpacity, Pressable, ScrollView, ActivityIndicator } from 'react-native';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -9,7 +8,6 @@ import * as Haptics from 'expo-haptics';
 import { Banknote, Calendar, FileText } from 'lucide-react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { toast } from '../../lib/toast';
-import { MotiPressable } from 'moti/interactions';
 import { insertTransaction } from '../../services/localDb';
 import { GlassCard } from '../shared/GlassCard';
 import { MetallicGradient } from '../shared/MetallicGradient';
@@ -118,7 +116,7 @@ export const TransactionForm = ({ onSuccess }: { onSuccess?: () => void }) => {
       <Text className="text-lg font-semibold tracking-tight text-primary mb-4">Input Transaksi</Text>
 
       {/* Type Picker */}
-      <Animated.View layout={LinearTransition} className="flex-row mb-4 p-1 bg-glass border border-glass-border rounded-xl">
+      <View className="flex-row mb-4 p-1 bg-glass border border-glass-border rounded-xl">
         <TouchableOpacity
           className={`flex-1 py-2 items-center justify-center rounded-lg ${selectedType === 'income' ? 'bg-white/15 border border-white/20' : ''}`}
           onPress={() => setValue('type', 'income')}
@@ -135,7 +133,7 @@ export const TransactionForm = ({ onSuccess }: { onSuccess?: () => void }) => {
             Pengeluaran
           </Text>
         </TouchableOpacity>
-      </Animated.View>
+      </View>
       {errors.type && <Text className="text-xs text-accent-red mt-1">{errors.type.message}</Text>}
 
       {/* Amount */}
@@ -162,15 +160,15 @@ export const TransactionForm = ({ onSuccess }: { onSuccess?: () => void }) => {
         {errors.amount && <Text className="text-xs text-accent-red mt-1">{errors.amount.message}</Text>}
       </View>
 
-      {/* Category Picker */}
+      {/* Category Picker — wrap chips supaya tidak kepotong */}
       {selectedType === 'expense' && (
-        <Animated.View layout={LinearTransition} className="mb-4">
+        <View className="mb-4">
           <Text className="text-sm text-secondary mb-2">Kategori</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} className="flex-row">
+          <View className="flex-row flex-wrap" style={{ gap: 8 }}>
             {CATEGORIES.map((cat) => (
               <TouchableOpacity
                 key={cat}
-                className={`px-4 py-2 rounded-full border mr-2 ${selectedCategory === cat ? 'border-accent-gray bg-accent-gray/10' : 'border-glass-border bg-glass'}`}
+                className={`px-4 py-2 rounded-full border ${selectedCategory === cat ? 'border-accent-gray bg-accent-gray/10' : 'border-glass-border bg-glass'}`}
                 onPress={() => {
                   setValue('category', cat);
                   if (cat !== 'Lainnya') {
@@ -181,11 +179,11 @@ export const TransactionForm = ({ onSuccess }: { onSuccess?: () => void }) => {
                 <Text className={`text-sm ${selectedCategory === cat ? 'text-primary font-semibold' : 'text-muted'}`}>{cat}</Text>
               </TouchableOpacity>
             ))}
-          </ScrollView>
+          </View>
           {errors.category && <Text className="text-xs text-accent-red mt-1">{errors.category.message}</Text>}
 
           {selectedCategory === 'Lainnya' && (
-            <Animated.View layout={LinearTransition} className="mt-3 border-b border-glass-border py-2">
+            <View className="mt-3 border-b border-glass-border py-2">
               <Controller
                 control={control}
                 name="custom_category"
@@ -202,9 +200,9 @@ export const TransactionForm = ({ onSuccess }: { onSuccess?: () => void }) => {
                 )}
               />
               {errors.custom_category && <Text className="text-xs text-accent-red mt-1">{errors.custom_category.message}</Text>}
-            </Animated.View>
+            </View>
           )}
-        </Animated.View>
+        </View>
       )}
 
       {/* Date */}
@@ -268,12 +266,10 @@ export const TransactionForm = ({ onSuccess }: { onSuccess?: () => void }) => {
         {errors.note && <Text className="text-xs text-accent-red mt-1">{errors.note.message}</Text>}
       </View>
 
-      <MotiPressable
+      <Pressable
         onPress={handleSubmit(onSubmit)}
         disabled={submitting}
-        style={[{ marginTop: 8, borderRadius: 12, overflow: 'hidden' }, submitting && { opacity: 0.6 }]}
-        animate={({ pressed }) => { 'worklet'; return { scale: pressed && !submitting ? 0.95 : 1 }; }}
-        transition={{ type: 'timing', duration: 150 }}
+        style={({ pressed }) => [{ marginTop: 8, borderRadius: 12, overflow: 'hidden' }, pressed && { opacity: 0.85 }, submitting && { opacity: 0.6 }]}
       >
         <MetallicGradient className="py-3 items-center justify-center min-h-[50px]">
           {submitting ? (
@@ -282,7 +278,7 @@ export const TransactionForm = ({ onSuccess }: { onSuccess?: () => void }) => {
             <Text className="text-background font-semibold tracking-tight text-base">Simpan Transaksi</Text>
           )}
         </MetallicGradient>
-      </MotiPressable>
+      </Pressable>
 
       <ConfirmModal 
         visible={isConfirmVisible}

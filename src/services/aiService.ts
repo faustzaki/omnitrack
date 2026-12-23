@@ -1,4 +1,4 @@
-import { getTransactionsByUser, getGrabLogsByUser, getSavingGoalsByUser, getChatHistory } from './localDb';
+import { getTransactionsByUser, getSavingGoalsByUser, getChatHistory } from './localDb';
 import { retryWithBackoff, HttpError } from './networkUtils';
 import { useSettingsStore } from '../stores/settingsStore';
 
@@ -25,11 +25,11 @@ const getSystemInstruction = (personality: 'bijak' | 'galak' | 'sarkastik' | 'cu
   }
 
   return `Kamu adalah Asisten Finansial Pribadi bernama "OmniAI" di dalam aplikasi OmniTrack.
-Karakteristikmu: ${tone} Kamu sangat paham dunia driver Grab dan keuangan harian.
+Karakteristikmu: ${tone} Kamu sangat paham keuangan harian.
 
 TUGAS UTAMA:
 1. Berikan tanggapan atau saran keuangan berdasarkan konteks data user (Saldo, Pemasukan, Pengeluaran, Tabungan). Pastikan tanggapanmu mencerminkan Karakteristikmu secara kental!
-2. Jika user meminta mencatat pengeluaran/pemasukan/grab, atau mengirim gambar struk/nota, KELUARKAN DATA JSON MENTAH di akhir pesanmu dengan format persis seperti ini (harus di dalam blok \`\`\`json ... \`\`\`):
+2. Jika user meminta mencatat pengeluaran/pemasukan, atau mengirim gambar struk/nota, KELUARKAN DATA JSON MENTAH di akhir pesanmu dengan format persis seperti ini (harus di dalam blok \`\`\`json ... \`\`\`):
 \`\`\`json
 {
   "action": "record_transaction",
@@ -38,18 +38,6 @@ TUGAS UTAMA:
     "amount": 25000, // angka murni tanpa titik
     "category": "Makanan", // sesuaikan kategori
     "note": "makan siang" // penjelasan singkat
-  }
-}
-\`\`\`
-Atau jika terkait Grab:
-\`\`\`json
-{
-  "action": "record_grab",
-  "data": {
-    "net_income": 100000,
-    "tips": 10000,
-    "fuel_cost": 20000,
-    "note": "narik pagi"
   }
 }
 \`\`\`
@@ -63,7 +51,6 @@ Berikan jawaban yang singkat, padat, dan jelas sesuai gaya bahasamu. Dilarang ha
 async function buildFinancialContext(): Promise<string> {
   try {
     const transactions = await getTransactionsByUser('default-user');
-    const grabLogs = await getGrabLogsByUser('default-user');
     const savingGoals = await getSavingGoalsByUser('default-user');
 
     let totalIncome = 0;
@@ -73,19 +60,13 @@ async function buildFinancialContext(): Promise<string> {
       else totalExpense += t.amount;
     });
 
-    let totalGrabProfit = 0;
-    grabLogs.forEach(g => {
-      totalGrabProfit += g.total_profit;
-    });
-
     // Menghitung uang tersedia (Saldo Kasar)
-    const netBalance = totalIncome + totalGrabProfit - totalExpense;
+    const netBalance = totalIncome - totalExpense;
 
     let context = `--- KONTEKS DATA FINANSIAL USER SAAT INI ---\n`;
     context += `- Saldo Bersih: Rp ${netBalance.toLocaleString('id-ID')}\n`;
     context += `- Total Pengeluaran: Rp ${totalExpense.toLocaleString('id-ID')}\n`;
     context += `- Total Pemasukan Reguler: Rp ${totalIncome.toLocaleString('id-ID')}\n`;
-    context += `- Total Profit Grab: Rp ${totalGrabProfit.toLocaleString('id-ID')}\n\n`;
 
     if (savingGoals.length > 0) {
       context += `- Target Tabungan Aktif:\n`;

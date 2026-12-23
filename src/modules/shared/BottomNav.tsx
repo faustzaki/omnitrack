@@ -5,17 +5,17 @@
 // ============================================================
 
 import React, { useState } from 'react';
-import { View, TouchableOpacity, Keyboard, Platform } from 'react-native';
+import { View, TouchableOpacity, Keyboard, Platform, Animated } from 'react-native';
 import { useRouter, usePathname } from 'expo-router';
-import { Home, Car, Wallet, Banknote, Sparkles } from 'lucide-react-native';
+import { Home, Wallet, Banknote, Sparkles } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { BlurView } from 'expo-blur';
 import * as Haptics from 'expo-haptics';
 import { useThemeColors } from '../../constants/theme';
 import { useSettingsStore } from '../../stores/settingsStore';
 
 // ────────────────────────────────────────────────────────────
-// NavItem — single navigation button (tanpa internal animation)
+// NavItem — single navigation button with micro-entrance animation
+// Saat dipencet: haptic, icon pop, indicator pill slide-in dengan delay 50ms
 // ────────────────────────────────────────────────────────────
 
 interface NavItemProps {
@@ -33,23 +33,37 @@ interface NavItemProps {
 const NavItem = ({ item, isActive, onPress }: NavItemProps) => {
   const Icon = item.icon;
   const iconColor = isActive ? item.activeColor : item.inactiveColor;
+  const pop = React.useRef(new Animated.Value(1)).current;
+
+  const onPressIn = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    Animated.sequence([
+      Animated.timing(pop, { toValue: 0.82, duration: 60, useNativeDriver: true }),
+      Animated.spring(pop, { toValue: 1, friction: 3, tension: 120, useNativeDriver: true }),
+    ]).start();
+    // pill indicator nanti follow via state, tapi icon bounce aja bikin kerasa
+    setTimeout(onPress, 50); // micro-delay 50ms: indicator nyala -> baru pindah halaman
+  };
 
   return (
     <TouchableOpacity
       className="flex-1 items-center justify-center py-2 z-10"
       activeOpacity={0.7}
-      onPress={onPress}
+      onPress={onPressIn}
     >
-      <View className="items-center justify-center flex-none" style={[{ 
-          width: 50, 
-          height: 38, 
-          borderRadius: 12, 
-          overflow: 'hidden' 
+      <Animated.View
+        className="items-center justify-center flex-none"
+        style={[{
+          width: 50,
+          height: 38,
+          borderRadius: 12,
+          overflow: 'hidden',
+          transform: [{ scale: pop }],
         },
         isActive && { backgroundColor: `${item.activeColor}25` }
       ]}>
         <Icon color={iconColor} size={22} />
-      </View>
+      </Animated.View>
     </TouchableOpacity>
   );
 };
@@ -87,36 +101,29 @@ export const BottomNav = () => {
       name: 'Dashboard',
       icon: Home,
       path: '/',
-      activeColor: colors.GRAY,
-      inactiveColor: 'rgba(255,255,255,0.35)',
+      activeColor: colors.GREEN,
+      inactiveColor: 'rgba(245, 240, 220, 0.38)',
     },
     {
       name: 'Transaksi',
       icon: Wallet,
       path: '/finance/transaction',
-      activeColor: colors.GRAY,
-      inactiveColor: 'rgba(255,255,255,0.35)',
+      activeColor: colors.GREEN,
+      inactiveColor: 'rgba(245, 240, 220, 0.38)',
     },
     {
       name: 'AI Advisor',
       icon: Sparkles,
       path: '/ai',
-      activeColor: colors.GRAY,
-      inactiveColor: 'rgba(255,255,255,0.35)',
+      activeColor: colors.GREEN,
+      inactiveColor: 'rgba(245, 240, 220, 0.38)',
     },
     {
       name: 'Nabung',
       icon: Banknote,
       path: '/finance/saving',
-      activeColor: colors.GRAY,
-      inactiveColor: 'rgba(255,255,255,0.35)',
-    },
-    {
-      name: 'Grab Log',
-      icon: Car,
-      path: '/grab/log',
-      activeColor: colors.GRAY,
-      inactiveColor: 'rgba(255,255,255,0.35)',
+      activeColor: colors.GREEN,
+      inactiveColor: 'rgba(245, 240, 220, 0.38)',
     },
   ];
 
@@ -148,11 +155,10 @@ export const BottomNav = () => {
   if (isKeyboardVisible) return null;
 
   return (
-    <View className="absolute bottom-0 left-0 right-0 px-4 pt-3 bg-transparent" style={{ paddingBottom: Math.max(insets.bottom, 16) }}>
-      <BlurView
-        intensity={100}
-        tint="dark"
-        className="flex-row justify-between items-center rounded-[36px] overflow-hidden px-2 py-2 border border-glass-border bg-[#050505]/85"
+    <View className="absolute bottom-0 left-0 right-0 px-4 pt-3 bg-transparent" style={{ paddingBottom: Math.max(insets.bottom, 16), gap: 8 }}>
+      <View
+        className="flex-row justify-between items-center rounded-[36px] overflow-hidden px-2 py-2 border border-glass-border"
+        style={{ backgroundColor: '#0E0E0E', marginHorizontal: 2 }}
       >
         {sortedNavItems.map((item) => {
           const isActive = isRouteActive(item.path);
@@ -164,14 +170,13 @@ export const BottomNav = () => {
               isActive={isActive}
               onPress={() => {
                 if (!isActive) {
-                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
                   router.navigate(item.path as never);
                 }
               }}
             />
           );
         })}
-      </BlurView>
+      </View>
     </View>
   );
 };

@@ -11,6 +11,11 @@ interface SettingsState {
   grabTarget: number;
   hapticEnabled: boolean;
   aiPersonality: 'bijak' | 'galak' | 'sarkastik' | 'curhat';
+  // Notification Reminders
+  notificationsEnabled: boolean;
+  notificationTime: string; // format 'HH:mm'
+  reminderFinanceEnabled: boolean;
+  reminderGrabEnabled: boolean;
   setLoadingAnimation: (enabled: boolean) => void;
   setUserName: (name: string) => void;
   setCustomLogo: (logo: string | null) => void;
@@ -19,6 +24,10 @@ interface SettingsState {
   setGrabTarget: (target: number) => void;
   setHapticEnabled: (enabled: boolean) => void;
   setAiPersonality: (personality: 'bijak' | 'galak' | 'sarkastik' | 'curhat') => void;
+  setNotificationsEnabled: (enabled: boolean) => void;
+  setNotificationTime: (time: string) => void;
+  setReminderFinanceEnabled: (enabled: boolean) => void;
+  setReminderGrabEnabled: (enabled: boolean) => void;
 }
 
 // Custom storage using SecureStore
@@ -52,11 +61,16 @@ export const useSettingsStore = create<SettingsState>()(
       loadingAnimation: true,
       userName: '',
       customLogo: null,
-      navbarOrder: ['Dashboard', 'Transaksi', 'AI Advisor', 'Nabung', 'Grab Log'], // default order matching BottomNav names
+      navbarOrder: ['Dashboard', 'Transaksi', 'AI Advisor', 'Nabung'], // default order matching BottomNav names
       dailyTarget: 100000,
       grabTarget: 150000,
       hapticEnabled: true,
       aiPersonality: 'bijak',
+      // Notification Reminders — default mati semua
+      notificationsEnabled: false,
+      notificationTime: '20:00',
+      reminderFinanceEnabled: false,
+      reminderGrabEnabled: false,
       setLoadingAnimation: (loadingAnimation) => set({ loadingAnimation }),
       setUserName: (userName) => set({ userName }),
       setCustomLogo: (customLogo) => set({ customLogo }),
@@ -65,6 +79,10 @@ export const useSettingsStore = create<SettingsState>()(
       setGrabTarget: (grabTarget) => set({ grabTarget }),
       setHapticEnabled: (hapticEnabled) => set({ hapticEnabled }),
       setAiPersonality: (aiPersonality) => set({ aiPersonality }),
+      setNotificationsEnabled: (notificationsEnabled) => set({ notificationsEnabled }),
+      setNotificationTime: (notificationTime) => set({ notificationTime }),
+      setReminderFinanceEnabled: (reminderFinanceEnabled) => set({ reminderFinanceEnabled }),
+      setReminderGrabEnabled: (reminderGrabEnabled) => set({ reminderGrabEnabled }),
     }),
     {
       name: 'app-settings',

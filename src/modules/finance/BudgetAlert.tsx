@@ -1,9 +1,10 @@
 // src/modules/finance/BudgetAlert.tsx
+// Daily budget status card. Flat surface (no blur), accent carries the state, and a
+// visible track means 0% still reads as "nothing spent yet" instead of an empty box.
 import React from 'react';
-import { View, Text, TouchableOpacity } from 'react-native';
-import { BlurView } from 'expo-blur';
+import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { CheckCircle2, AlertTriangle, Siren } from 'lucide-react-native';
-import { MotiView } from 'moti';
+import { COLORS, FONTS, FONT_SIZE, RADIUS, SPACING, SHADOWS } from '../../constants/theme';
 
 interface BudgetAlertProps {
   dailyTarget: number;
@@ -12,73 +13,119 @@ interface BudgetAlertProps {
 }
 
 export const BudgetAlert = ({ dailyTarget, dailyExpense, onPress }: BudgetAlertProps) => {
-  const pct = dailyTarget > 0 ? (dailyExpense / dailyTarget) * 100 : 0;
-  
-  let statusText = 'AMAN';
-  let colorClass = 'text-accent-green';
-  let borderColor = 'border-accent-green/20';
-  let bgColor = 'bg-accent-green/10';
-  let Icon = CheckCircle2;
-  let iconColor = '#00E676';
-  let isExceeded = false;
+  const rawPct = dailyTarget > 0 ? (dailyExpense / dailyTarget) * 100 : 0;
+  const pct = Math.max(0, Math.round(rawPct));
+  const fill = Math.min(rawPct, 100) / 100;
 
-  if (pct > 100) {
-    statusText = 'MELEWATI BUDGET';
-    colorClass = 'text-accent-red';
-    borderColor = 'border-accent-red/30';
-    bgColor = 'bg-accent-red/10';
+  let statusText = 'AMAN';
+  let accent: string = COLORS.GREEN;
+  let wash: string = COLORS.LIME_WASH;
+  let Icon = CheckCircle2;
+  const isExceeded = rawPct > 100;
+
+  if (isExceeded) {
+    statusText = 'Melewati budget';
+    accent = COLORS.RED;
+    wash = COLORS.RED_WASH;
     Icon = Siren;
-    iconColor = '#FF5252';
-    isExceeded = true;
-  } else if (pct >= 80) {
-    statusText = 'MENDEKATI LIMIT';
-    colorClass = 'text-accent-amber';
-    borderColor = 'border-accent-amber/30';
-    bgColor = 'bg-accent-amber/10';
+  } else if (rawPct >= 80) {
+    statusText = 'Mendekati limit';
+    accent = COLORS.AMBER;
+    wash = COLORS.AMBER_WASH;
     Icon = AlertTriangle;
-    iconColor = '#FFB300';
   }
 
   return (
     <TouchableOpacity onPress={onPress} activeOpacity={0.8} disabled={!onPress}>
-      <MotiView
-        from={{ opacity: 0.8, scale: 0.98 }}
-        animate={{ opacity: 1, scale: 1 }}
-        transition={{
-          type: 'timing',
-          duration: isExceeded ? 1500 : 0,
-          loop: isExceeded,
-        }}
-        className={`rounded-3xl overflow-hidden border ${borderColor}`}
-      >
-        <BlurView intensity={24} tint="dark" className={`flex-1 p-4 ${bgColor}`}>
-          <View className="flex-row items-center justify-between mb-4">
-            <View className="flex-row items-center gap-2">
-              <Icon color={iconColor} size={20} />
-              <Text className={`${colorClass} font-bold text-sm tracking-widest uppercase`}>
-                {statusText}
-              </Text>
-            </View>
-            <Text className="text-muted text-xs">{Math.round(pct)}%</Text>
+      <View style={[styles.card, { borderColor: `${accent}55` }]}>
+        <View style={[styles.headerRow, { backgroundColor: wash, borderRadius: RADIUS.md }]}>
+          <View style={styles.statusGroup}>
+            <Icon color={accent} size={18} />
+            <Text style={[styles.statusText, { color: accent }]}>{statusText}</Text>
           </View>
-          
-          <View className="pt-3 border-t border-glass-border flex-row justify-between">
-            <View>
-              <Text className="text-muted text-xs mb-1">Pengeluaran</Text>
-              <Text className="text-primary font-semibold">
-                Rp {dailyExpense.toLocaleString('id-ID')}
-              </Text>
-            </View>
-            <View className="items-end">
-              <Text className="text-muted text-xs mb-1">Target Harian</Text>
-              <Text className="text-primary font-semibold">
-                Rp {dailyTarget.toLocaleString('id-ID')}
-              </Text>
-            </View>
+          <Text style={styles.pct}>{pct}%</Text>
+        </View>
+
+        <View style={styles.track}>
+          <View style={[styles.trackFill, { width: `${fill * 100}%`, backgroundColor: accent }]} />
+        </View>
+
+        <View style={styles.figuresRow}>
+          <View>
+            <Text style={styles.label}>Pengeluaran</Text>
+            <Text style={styles.value}>Rp {dailyExpense.toLocaleString('id-ID')}</Text>
           </View>
-        </BlurView>
-      </MotiView>
+          <View style={styles.alignEnd}>
+            <Text style={styles.label}>Target harian</Text>
+            <Text style={styles.value}>Rp {dailyTarget.toLocaleString('id-ID')}</Text>
+          </View>
+        </View>
+      </View>
     </TouchableOpacity>
   );
 };
 
+const styles = StyleSheet.create({
+  card: {
+    backgroundColor: COLORS.CARD,
+    borderWidth: 1,
+    borderRadius: RADIUS.xl,
+    padding: SPACING.md,
+    ...SHADOWS.card,
+  },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: SPACING.sm,
+    paddingVertical: 6,
+  },
+  statusGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.sm,
+  },
+  statusText: {
+    fontFamily: FONTS.bodySemiBold,
+    fontSize: FONT_SIZE.sm,
+    letterSpacing: 0.6,
+  },
+  pct: {
+    fontFamily: FONTS.displaySemiBold,
+    fontSize: FONT_SIZE.lg,
+    color: COLORS.TEXT_PRIMARY,
+    fontVariant: ['tabular-nums'],
+  },
+  track: {
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: 'rgba(245, 240, 220, 0.10)',
+    marginTop: SPACING.md,
+    overflow: 'hidden',
+  },
+  trackFill: {
+    height: 4,
+    borderRadius: 2,
+  },
+  figuresRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: SPACING.md,
+    paddingTop: SPACING.md,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.BORDER,
+  },
+  alignEnd: { alignItems: 'flex-end' },
+  label: {
+    fontFamily: FONTS.body,
+    fontSize: FONT_SIZE.xs,
+    color: COLORS.TEXT_TERTIARY,
+    marginBottom: 2,
+  },
+  value: {
+    fontFamily: FONTS.displayMedium,
+    fontSize: FONT_SIZE.md,
+    color: COLORS.TEXT_PRIMARY,
+    fontVariant: ['tabular-nums'],
+  },
+});
