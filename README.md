@@ -48,3 +48,16 @@ Setup sekali di expo.dev:
 3. Siapkan Android keystore di bagian Credentials (kalau belum ada).
 
 Update diunduh saat aplikasi dibuka dan dipakai pada pembukaan berikutnya.
+
+## Rilis dan pembaruan
+
+APK terbaru ada di [Releases](https://github.com/faustzaki/omnitrack/releases/latest). Aplikasi mengecek versi baru saat dibuka, atau lewat Pengaturan → Cek pembaruan.
+
+- **APK baru** (ikon, izin, paket native, atau SDK berubah): naikkan `version` dan `versionCode` di `app.json`, commit, jalankan `bash scripts/build-apk.sh`, lalu buat rilis GitHub bertag `v<version>` dengan APK-nya.
+- **Perubahan kecil** (tampilan, teks, logika): `npx eas-cli update --channel production --environment production`. Hanya sampai ke APK dengan `version` yang sama, jadi jangan dipakai untuk perubahan native.
+
+Kunci tanda tangan APK disimpan di luar repo. Kalau hilang, APK baru tidak bisa dipasang menimpa yang lama.
+
+## Database (pilihan)
+
+Buat proyek di Supabase, jalankan [`supabase/schema.sql`](supabase/schema.sql) di SQL Editor, lalu isi alamat dan kunci anon di Pengaturan → Data.

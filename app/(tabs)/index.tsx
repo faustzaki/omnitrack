@@ -43,7 +43,7 @@ export default function Dashboard() {
     };
   }, [autoAdvice, hasData, language]);
 
-  if (!data) return <Screen title="OmniTrack">{null}</Screen>;
+  if (!data) return <Screen logo title="OmniTrack">{null}</Screen>;
 
   const now = new Date();
   const month = monthSummary(data.txs, monthKey(now));
