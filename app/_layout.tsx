@@ -1,12 +1,13 @@
 import '../global.css';
 import { useFonts } from 'expo-font';
-import { CherryBombOne_400Regular } from '@expo-google-fonts/cherry-bomb-one/400Regular';
 import { Inter_400Regular } from '@expo-google-fonts/inter/400Regular';
 import { Inter_500Medium } from '@expo-google-fonts/inter/500Medium';
 import { Inter_600SemiBold } from '@expo-google-fonts/inter/600SemiBold';
 import { Inter_700Bold } from '@expo-google-fonts/inter/700Bold';
-import { SourceSerif4_400Regular } from '@expo-google-fonts/source-serif-4/400Regular';
-import { SourceSerif4_600SemiBold } from '@expo-google-fonts/source-serif-4/600SemiBold';
+import { SchibstedGrotesk_400Regular } from '@expo-google-fonts/schibsted-grotesk/400Regular';
+import { SchibstedGrotesk_500Medium } from '@expo-google-fonts/schibsted-grotesk/500Medium';
+import { SchibstedGrotesk_600SemiBold } from '@expo-google-fonts/schibsted-grotesk/600SemiBold';
+import { SchibstedGrotesk_700Bold } from '@expo-google-fonts/schibsted-grotesk/700Bold';
 import { SpaceGrotesk_400Regular } from '@expo-google-fonts/space-grotesk/400Regular';
 import { SpaceGrotesk_500Medium } from '@expo-google-fonts/space-grotesk/500Medium';
 import { SpaceGrotesk_700Bold } from '@expo-google-fonts/space-grotesk/700Bold';
@@ -32,6 +33,7 @@ import { toast } from '../src/lib/toast';
 import { useTheme } from '../src/constants/theme';
 import { ToastHost } from '../src/modules/ui/ToastHost';
 import { ConfirmHost } from '../src/modules/ui/ConfirmHost';
+import { WebScrollbar } from '../src/modules/ui/WebScrollbar';
 import { useSettingsStore } from '../src/stores/settingsStore';
 
 Notifications.setNotificationHandler({
@@ -54,9 +56,10 @@ export default function RootLayout() {
     Inter_Medium: Inter_500Medium,
     Inter_SemiBold: Inter_600SemiBold,
     Inter_Bold: Inter_700Bold,
-    Wordmark: CherryBombOne_400Regular,
-    Serif: SourceSerif4_600SemiBold,
-    Serif_Regular: SourceSerif4_400Regular,
+    Schibsted: SchibstedGrotesk_400Regular,
+    Schibsted_Medium: SchibstedGrotesk_500Medium,
+    Schibsted_SemiBold: SchibstedGrotesk_600SemiBold,
+    Schibsted_Bold: SchibstedGrotesk_700Bold,
     Grotesk: SpaceGrotesk_400Regular,
     Grotesk_Medium: SpaceGrotesk_500Medium,
     Grotesk_Bold: SpaceGrotesk_700Bold,
@@ -107,6 +110,7 @@ export default function RootLayout() {
           <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg }, animation: 'none' }} />
         </View>
         {compact ? <Dock /> : !desktop && <BottomNav />}
+        <WebScrollbar />
         <ToastHost />
         <ConfirmHost />
       </GestureHandlerRootView>

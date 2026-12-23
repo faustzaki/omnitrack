@@ -1,10 +1,12 @@
 import React, { useCallback, useState } from 'react';
+import { View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import * as WebBrowser from 'expo-web-browser';
 import * as Haptics from 'expo-haptics';
-import { ChevronRight, Database, FlaskConical, Info, Palette, Sparkles, User } from '../../src/modules/ui/icons';
+import { ChevronRight, Database, FlaskConical, Info, Palette, Chat, User } from '../../src/modules/ui/icons';
 import { Button, Card, Chips, Columns, Input, MoneyInput, Press, Row, Screen, Sheet, T, Toggle } from '../../src/modules/ui';
 import { ThemePicker } from '../../src/modules/shared/ThemePicker';
+import { ApiKeyForm } from '../../src/modules/shared/ApiKeyForm';
 import { useSettingsStore } from '../../src/stores/settingsStore';
 import { getTheme, useTheme } from '../../src/constants/theme';
 import { useCompact } from '../../src/lib/layout';
@@ -119,6 +121,8 @@ export default function SettingsScreen() {
 
   const ai = (
     <>
+      <ApiKeyForm />
+      <View style={{ height: 1, backgroundColor: c.border, marginVertical: 4 }} />
       <Row style={{ justifyContent: 'space-between' }}>
         <T bold style={{ flex: 1 }}>Saran AI otomatis</T>
         <Toggle label="Saran AI otomatis" value={s.autoAdvice} onChange={s.setAutoAdvice} />
@@ -162,7 +166,7 @@ export default function SettingsScreen() {
     const rows = [
       { key: 'profil' as const, label: 'Profil & batas harian', value: s.userName || (s.dailyTarget ? rupiah(s.dailyTarget) : 'Belum diisi'), icon: User, body: profil },
       { key: 'tampilan' as const, label: 'Tampilan', value: getTheme(s.themeId, false).name, icon: Palette, body: tampilan },
-      { key: 'ai' as const, label: 'Asisten AI', value: PERSONALITIES.find((p) => p.value === s.aiPersonality)?.label ?? '', icon: Sparkles, body: ai },
+      { key: 'ai' as const, label: 'Asisten AI', value: PERSONALITIES.find((p) => p.value === s.aiPersonality)?.label ?? '', icon: Chat, body: ai },
       { key: 'data' as const, label: 'Data & cadangan', value: pending > 0 ? `${pending} belum sinkron` : 'Tersinkron', icon: Database, body: cadangan },
       ...(__DEV__ ? [{ key: 'contoh' as const, label: 'Data contoh', value: 'Development', icon: FlaskConical, body: contoh }] : []),
       { key: 'tentang' as const, label: 'Tentang', value: '', icon: Info, body: tentang },
@@ -199,7 +203,10 @@ export default function SettingsScreen() {
           </Card>
         </>}
         right={<>
-          <Card>{ai}</Card>
+          <Card>
+            <T bold>Asisten AI</T>
+            {ai}
+          </Card>
           <Card>
             <T bold>Data</T>
             {cadangan}

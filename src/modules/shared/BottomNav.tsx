@@ -1,15 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { Keyboard, Platform } from 'react-native';
 import { usePathname, useRouter } from 'expo-router';
-import { ChartColumn, Home, List, PlusBare, Sparkles } from '../ui/icons';
+import { ChartColumn, Home, List, Plus, Chat } from '../ui/icons';
 import { NavBar } from './NavBar';
 
 const ITEMS = [
   { label: 'Beranda', icon: Home, path: '/' },
   { label: 'Riwayat', icon: List, path: '/finance/history' },
-  { label: 'Catat', icon: PlusBare, path: '/finance/transaction' },
+  { label: 'Catat', icon: Plus, path: '/finance/transaction' },
   { label: 'Laporan', icon: ChartColumn, path: '/finance/report' },
-  { label: 'AI', icon: Sparkles, path: '/ai' },
+  { label: 'AI', icon: Chat, path: '/ai' },
 ] as const;
 
 export const BottomNav = () => {

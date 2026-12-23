@@ -811,7 +811,7 @@ export async function clearAllData(): Promise<void> {
 type SimpleTable = 'wallets' | 'transfers' | 'budgets' | 'recurring';
 
 /** Insert atau timpa satu baris, lalu tandai untuk disinkronkan. */
-export async function saveRow(table: SimpleTable, row: Record<string, string | number | null>): Promise<void> {
+export async function saveRow(table: SimpleTable | 'transactions' | 'saving_goals' | 'saving_records', row: Record<string, string | number | null>): Promise<void> {
   const db = await getDb();
   const full: Record<string, string | number | null> = {
     user_id: 'default-user',

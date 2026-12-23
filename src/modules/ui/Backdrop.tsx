@@ -1,7 +1,7 @@
 import React, { memo, useId, useMemo } from 'react';
 import { Image, StyleSheet, View, type ViewStyle } from 'react-native';
 import Animated, { steps, type CSSAnimationKeyframes } from 'react-native-reanimated';
-import Svg, { Circle, Defs, LinearGradient, Path, Pattern, RadialGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Circle, Defs, Ellipse, Path, Pattern, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { useIsFocused } from '@react-navigation/native';
 import type { Theme } from '../../constants/theme';
 import { useMotion } from './motion';
@@ -70,34 +70,6 @@ const JITTER: CSSAnimationKeyframes = {
   '80%': { transform: [{ translateX: 24 }, { translateY: 18 }] },
   '100%': { transform: [{ translateX: 0 }, { translateY: 0 }] },
 };
-const GLIDE_A = { from: { opacity: 0.35, transform: [{ translateX: -60 }, { translateY: -20 }, { scale: 0.9 }] }, to: { opacity: 1, transform: [{ translateX: 40 }, { translateY: 90 }, { scale: 1.2 }] } };
-const GLIDE_B = { from: { opacity: 1, transform: [{ translateX: 40 }, { translateY: 30 }, { scale: 1.15 }] }, to: { opacity: 0.4, transform: [{ translateX: -50 }, { translateY: -70 }, { scale: 0.9 }] } };
-
-/** Gumpalan gradien yang bergeser dan berubah terang. */
-function Blob({ color, top, left, anim, duration }: { color: string; top: `${number}%`; left: `${number}%`; anim: typeof GLIDE_A; duration: number }) {
-  const motion = useMotion();
-  const focused = useIsFocused();
-  const id = useSvgId();
-  return (
-    <Animated.View
-      style={[
-        { position: 'absolute', top, left, width: 420, height: 420 },
-        motion && { animationName: anim, animationDuration: duration, animationIterationCount: 'infinite', animationDirection: 'alternate', animationTimingFunction: 'ease-in-out', animationPlayState: focused ? 'running' : 'paused' },
-      ]}
-    >
-      <Svg width={420} height={420}>
-        <Defs>
-          <RadialGradient id={id('blob')} cx="50%" cy="50%" r="50%">
-            <Stop offset="0" stopColor={color} stopOpacity={0.24} />
-            <Stop offset="1" stopColor={color} stopOpacity={0} />
-          </RadialGradient>
-        </Defs>
-        <Rect width="420" height="420" fill={`url(#${id('blob')})`} />
-      </Svg>
-    </Animated.View>
-  );
-}
-
 /** Butiran grain yang berpindah bertahap, seperti film. */
 function LiveGrain({ opacity }: { opacity: number }) {
   const motion = useMotion();
@@ -114,46 +86,35 @@ function LiveGrain({ opacity }: { opacity: number }) {
   );
 }
 
-function Waves({ c }: { c: Theme }) {
+/** Beberapa titik henti supaya cahayanya memudar halus, tanpa tepi yang terlihat. */
+const falloff = (color: string, peak: number) =>
+  [[0, 1], [0.25, 0.72], [0.5, 0.34], [0.75, 0.09], [1, 0]].map(([offset, k]) => <Stop key={offset} offset={offset} stopColor={color} stopOpacity={peak * k!} />);
+
+/** Cahaya lime, krem, dan lavender yang menyatu di bagian atas layar, lalu memudar ke warna latar. */
+function Aura({ c }: { c: Theme }) {
   const id = useSvgId();
+  const light = (name: string, color: string, peak: number, cx: number, cy: number, rx: number, ry: number) => ({ name, color, peak, cx, cy, rx, ry });
+  const top = [
+    light('lime', c.primary, 0.62, 98, 0, 78, 46),
+    light('violet', c.accent, 0.68, 0, -2, 74, 44),
+    light('cream', c.text, 0.34, 48, -10, 50, 30),
+  ];
+  const low = [light('dusk', c.accent, 0.2, 0, 108, 80, 30)];
+  const layer = (lights: typeof top) => (
+    <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
+      <Defs>
+        {lights.map((l) => (
+          <RadialGradient key={l.name} id={id(l.name)} cx="50%" cy="50%" r="50%">{falloff(l.color, l.peak)}</RadialGradient>
+        ))}
+      </Defs>
+      {lights.map((l) => <Ellipse key={l.name} cx={l.cx} cy={l.cy} rx={l.rx} ry={l.ry} fill={`url(#${id(l.name)})`} />)}
+    </Svg>
+  );
   return (
     <>
-      <Blob color={c.accent} top="18%" left="-30%" anim={GLIDE_A} duration={9000} />
-      <Blob color={c.primary} top="48%" left="45%" anim={GLIDE_B} duration={11000} />
-      <Drift kind="a">
-        <Svg width="100%" height="100%" viewBox="0 0 400 800" preserveAspectRatio="none">
-          <Defs>
-            <LinearGradient id={id('wTop')} x1="1" y1="0" x2="0.35" y2="1">
-              <Stop offset="0" stopColor={c.primary} stopOpacity={0.34} />
-              <Stop offset="1" stopColor={c.primary} stopOpacity={0.03} />
-            </LinearGradient>
-            <LinearGradient id={id('wTop2')} x1="1" y1="0" x2="0.3" y2="1">
-              <Stop offset="0" stopColor={c.primary} stopOpacity={0.16} />
-              <Stop offset="1" stopColor={c.primary} stopOpacity={0.01} />
-            </LinearGradient>
-          </Defs>
-          <Path d="M90 -40 C150 40 210 10 270 70 S360 150 440 150 V-40 Z" fill={`url(#${id('wTop')})`} />
-          <Path d="M10 -40 C80 90 190 50 250 140 S350 260 440 250 V-40 Z" fill={`url(#${id('wTop2')})`} />
-        </Svg>
-      </Drift>
-      <Drift kind="b">
-        <Svg width="100%" height="100%" viewBox="0 0 400 800" preserveAspectRatio="none">
-          <Defs>
-            <LinearGradient id={id('wLow')} x1="0" y1="1" x2="0.6" y2="0">
-              <Stop offset="0" stopColor={c.accent} stopOpacity={0.4} />
-              <Stop offset="1" stopColor={c.accent} stopOpacity={0.02} />
-            </LinearGradient>
-            <LinearGradient id={id('wLow2')} x1="0.6" y1="0" x2="0.8" y2="1">
-              <Stop offset="0" stopColor={c.primary} stopOpacity={0.2} />
-              <Stop offset="1" stopColor={c.primary} stopOpacity={0} />
-            </LinearGradient>
-          </Defs>
-          <Path d="M-40 560 C60 540 110 640 190 660 S330 760 360 850 H-40 Z" fill={`url(#${id('wLow')})`} />
-          <Path d="M120 850 C200 700 260 760 310 690 S400 610 440 620 V850 Z" fill={`url(#${id('wLow2')})`} />
-        </Svg>
-      </Drift>
-      <Halftone color={c.primary} opacity={0.22} />
-      <LiveGrain opacity={0.32} />
+      <Drift kind="a">{layer(top)}</Drift>
+      <Drift kind="b">{layer(low)}</Drift>
+      <LiveGrain opacity={0.26} />
     </>
   );
 }
@@ -221,7 +182,7 @@ export const Backdrop = memo(function Backdrop({ theme: c }: { theme: Theme }) {
   if (c.backdrop === 'none') return null;
   return (
     <View style={[StyleSheet.absoluteFill, { overflow: 'hidden', pointerEvents: 'none' }]}>
-      {c.backdrop === 'waves' && <Waves c={c} />}
+      {c.backdrop === 'aura' && <Aura c={c} />}
       {c.backdrop === 'glow' && <Glow c={c} />}
       {c.backdrop === 'ruled' && <Ruled c={c} />}
       {c.backdrop === 'dots' && <Dots c={c} />}

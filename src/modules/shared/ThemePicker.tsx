@@ -12,7 +12,7 @@ function Preview({ t }: { t: Theme }) {
   const radius = Math.round(t.radius / 2);
   return (
     <View style={{ height: 92, padding: 10, gap: 8, backgroundColor: t.bg }}>
-      <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: 10, borderRadius: radius, overflow: 'hidden', borderWidth: t.id === 'bifrost' ? 0 : t.borderWidth, borderColor: t.border }}>
+      <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: 10, borderRadius: radius, overflow: 'hidden', borderWidth: t.backdrop === 'aura' ? 0 : t.borderWidth, borderColor: t.border }}>
         <LinearGradient colors={t.hero} start={{ x: 0, y: 1 }} end={{ x: 1, y: 0.1 }} style={StyleSheet.absoluteFill} />
         <T display size={17} color={t.onHero} style={{ fontFamily: t.font.display }}>Rp 25rb</T>
       </View>

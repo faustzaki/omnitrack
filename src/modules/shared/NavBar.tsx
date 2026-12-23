@@ -2,11 +2,11 @@ import React from 'react';
 import { View, type ViewStyle } from 'react-native';
 import Animated, { type CSSTransitionProperties } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { LucideIcon } from '../ui/icons';
+import type { IconType } from '../ui/icons';
 import { useTheme } from '../../constants/theme';
-import { Loop, Press, useMotion } from '../ui/motion';
+import { Press, useMotion } from '../ui/motion';
 
-export type NavEntry = { label: string; icon: LucideIcon; active?: boolean; main?: boolean; onPress: () => void };
+export type NavEntry = { label: string; icon: IconType; active?: boolean; main?: boolean; onPress: () => void };
 
 const SLOT = 60;
 const DOT = 46;
@@ -27,11 +27,8 @@ export function NavBar({ items }: { items: NavEntry[] }) {
           {items.map(({ label, icon: Icon, active: on, main, onPress }) => (
             <Press key={label} accessibilityLabel={label} accessibilityState={{ selected: !!on }} onPress={onPress} style={{ width: SLOT, height: 48, alignItems: 'center', justifyContent: 'center' }}>
               {main ? (
-                <View style={{ width: DOT, height: DOT, alignItems: 'center', justifyContent: 'center' }}>
-                  <Loop kind="ping" duration={2200} style={{ position: 'absolute', width: DOT, height: DOT, borderRadius: DOT / 2, backgroundColor: c.primary }} />
-                  <View style={{ width: DOT, height: DOT, borderRadius: DOT / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: c.primary, borderWidth: c.shadow ? c.borderWidth : 0, borderColor: c.border }}>
-                    <Icon size={24} color={c.onPrimary} />
-                  </View>
+                <View style={{ width: DOT, height: DOT, borderRadius: DOT / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: c.primary, borderWidth: c.shadow ? c.borderWidth : 0, borderColor: c.border }}>
+                  <Icon size={24} color={c.onPrimary} strokeWidth={2.2} />
                 </View>
               ) : (
                 <Icon size={22} color={on ? c.card : c.muted} />

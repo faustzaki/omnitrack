@@ -1,8 +1,8 @@
 import { useColorScheme } from 'react-native';
 import { useSettingsStore } from '../stores/settingsStore';
 
-export type ThemeId = 'bifrost' | 'klasik' | 'bukukas' | 'pasar' | 'samudra';
-export type BackdropKind = 'none' | 'waves' | 'ruled' | 'dots' | 'glow';
+export type ThemeId = 'bifrost' | 'klasik' | 'bukukas' | 'pasar' | 'samudra' | 'polos';
+export type BackdropKind = 'none' | 'aura' | 'ruled' | 'dots' | 'glow';
 
 export type Theme = {
   id: ThemeId;
@@ -32,18 +32,20 @@ export type Theme = {
   borderWidth: number;
   shadow?: string;
   backdrop: BackdropKind;
-  font: { body: string; medium: string; semibold: string; bold: string; display: string;
-    /** Huruf untuk teks panjang, mis. jawaban AI. */
-    reading?: string };
+  font: { body: string; medium: string; semibold: string; bold: string; display: string };
+  /** Semua bidang satu warna, termasuk logo dan judul. */
+  flat?: boolean;
 };
 
 const inter = { body: 'Inter', medium: 'Inter_Medium', semibold: 'Inter_SemiBold', bold: 'Inter_Bold', display: 'Inter_Bold' };
+// Sans yang bentuknya dekat dengan huruf aplikasi Claude.
+const schibsted = { body: 'Schibsted', medium: 'Schibsted_Medium', semibold: 'Schibsted_SemiBold', bold: 'Schibsted_Bold', display: 'Schibsted_SemiBold' };
 const grotesk = { body: 'Grotesk', medium: 'Grotesk_Medium', semibold: 'Grotesk_Bold', bold: 'Grotesk_Bold' };
 
 const bifrost: Theme = {
   id: 'bifrost',
   name: 'Bifrost',
-  desc: 'Lime, lavender, dan tekstur grain',
+  desc: 'Gradien lime dan lavender di atas arang',
   dark: true,
   bg: '#171618',
   card: '#222123',
@@ -59,11 +61,29 @@ const bifrost: Theme = {
   amber: '#FFC857',
   hero: ['#AE9DEB', '#F4EEDB', '#E4F07A', '#D2E82B'],
   onHero: '#1A1919',
-  radius: 26,
-  control: 23,
+  radius: 20,
+  control: 14,
   borderWidth: 1,
-  backdrop: 'waves',
-  font: { ...inter, display: 'Serif', reading: 'Serif_Regular' },
+  backdrop: 'aura',
+  font: schibsted,
+};
+
+const polos: Theme = {
+  ...bifrost,
+  id: 'polos',
+  name: 'Polos',
+  desc: 'Warna rata tanpa gradien, satu aksen lime',
+  bg: '#141414',
+  card: '#1E1E1E',
+  field: '#141414',
+  border: '#303030',
+  text: '#F2F2F2',
+  muted: '#A3A3A3',
+  accent: '#D6EB35',
+  hero: ['#1E1E1E', '#1E1E1E'],
+  onHero: '#F2F2F2',
+  backdrop: 'none',
+  flat: true,
 };
 
 const klasikLight: Theme = {
@@ -191,7 +211,7 @@ const samudra: Theme = {
 };
 
 /** Urutan tampil di Pengaturan. */
-export const THEME_IDS: ThemeId[] = ['bifrost', 'klasik', 'bukukas', 'pasar', 'samudra'];
+export const THEME_IDS: ThemeId[] = ['bifrost', 'klasik', 'bukukas', 'pasar', 'samudra', 'polos'];
 
 export function getTheme(id: ThemeId, dark: boolean): Theme {
   switch (id) {
@@ -203,6 +223,8 @@ export function getTheme(id: ThemeId, dark: boolean): Theme {
       return pasar;
     case 'samudra':
       return samudra;
+    case 'polos':
+      return polos;
     default:
       return bifrost;
   }

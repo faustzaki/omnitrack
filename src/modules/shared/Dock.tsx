@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Keyboard, Platform, Text, View } from 'react-native';
 import { usePathname, useRouter } from 'expo-router';
-import { Camera, ChartColumn, Home, LayoutGrid, List, PencilLine, PiggyBank, PlusBare, Repeat, Settings, Sparkles, Target, Wallet, type LucideIcon } from '../ui/icons';
+import { Camera, ChartColumn, Home, LayoutGrid, List, PencilLine, PiggyBank, Plus, Repeat, Settings, Chat, Target, Wallet, type IconType } from '../ui/icons';
 import { useTheme } from '../../constants/theme';
 import { Press, Reveal, Sheet } from '../ui';
 import { NavBar } from './NavBar';
@@ -9,7 +9,7 @@ import { NavBar } from './NavBar';
 const MENU = [
   { label: 'Riwayat', icon: List, path: '/finance/history' },
   { label: 'Laporan', icon: ChartColumn, path: '/finance/report' },
-  { label: 'AI', icon: Sparkles, path: '/ai' },
+  { label: 'AI', icon: Chat, path: '/ai' },
   { label: 'Dompet', icon: Wallet, path: '/finance/wallets' },
   { label: 'Budget', icon: Target, path: '/finance/budget' },
   { label: 'Tabungan', icon: PiggyBank, path: '/finance/saving' },
@@ -18,7 +18,7 @@ const MENU = [
 ] as const;
 
 /** Kotak pilihan di dalam pop up. */
-function Tile({ label, icon: Icon, on, onPress }: { label: string; icon: LucideIcon; on?: boolean; onPress: () => void }) {
+function Tile({ label, icon: Icon, on, onPress }: { label: string; icon: IconType; on?: boolean; onPress: () => void }) {
   const c = useTheme();
   return (
     <Press accessibilityLabel={label} accessibilityState={{ selected: on }} onPress={onPress} style={{ alignItems: 'center', gap: 8, paddingVertical: 14, borderRadius: Math.min(c.radius, 18), backgroundColor: on ? `${c.primary}2B` : c.field, borderWidth: c.borderWidth, borderColor: on ? c.primary : c.border }}>
@@ -57,7 +57,7 @@ export const Dock = () => {
       <NavBar
         items={[
           { label: 'Beranda', icon: Home, active: pathname === '/', onPress: () => go('/') },
-          { label: 'Catat', icon: PlusBare, main: true, onPress: () => setPopup('add') },
+          { label: 'Catat', icon: Plus, main: true, onPress: () => setPopup('add') },
           { label: 'Menu', icon: LayoutGrid, active: pathname !== '/', onPress: () => setPopup('menu') },
         ]}
       />

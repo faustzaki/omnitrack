@@ -6,7 +6,7 @@ import { Check, CircleAlert, Info } from './icons';
 import { useTheme } from '../../constants/theme';
 import { closeToast, dataChanged, toast, useToast, type ToastData } from '../../lib/toast';
 import { flushToSupabase } from '../../services/syncQueue';
-import { Loop, Press, useMotion } from './motion';
+import { Press, useMotion } from './motion';
 
 const DROP = { from: { opacity: 0, transform: [{ translateY: -24 }, { scale: 0.95 }] }, to: { opacity: 1, transform: [{ translateY: 0 }, { scale: 1 }] } };
 const POP = { '0%': { transform: [{ scale: 0 }] }, '70%': { transform: [{ scale: 1.25 }] }, '100%': { transform: [{ scale: 1 }] } };
@@ -59,9 +59,7 @@ function ToastCard({ data }: { data: ToastData }) {
       <View style={{ padding: 12, gap: 10 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <Animated.View style={[{ width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: color }, motion && { animationName: POP, animationDuration: 420, animationDelay: 120, animationFillMode: 'both' }]}>
-            <Loop kind="breathe" duration={900}>
-              <Icon size={16} color={c.card} />
-            </Loop>
+            <Icon size={16} color={c.card} strokeWidth={2.4} />
           </Animated.View>
           <Text style={{ flex: 1, color: c.text, fontFamily: c.font.medium, fontSize: 13 }}>{asking ? 'Yakin urungkan simpanan ini?' : data.message}</Text>
         </View>

@@ -3,6 +3,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { confirm } from '../../src/lib/confirm';
 import { Pressable, View } from 'react-native';
 import { Button, Card, Chips, Empty, MoneyInput, Progress, Row, Screen, Sheet, T, toOptions } from '../../src/modules/ui';
+import { TradeDown } from '../../src/modules/ui/icons';
 import { useTheme } from '../../src/constants/theme';
 import { useFinance } from '../../src/services/financeData';
 import { removeRow, saveRow } from '../../src/services/localDb';
@@ -38,7 +39,8 @@ export default function BudgetScreen() {
                 <T size={12} muted>{rupiah(used)} / {rupiah(b.amount)}</T>
               </Row>
               <Progress ratio={ratio} color={ratio > 1 ? c.red : ratio >= 0.8 ? c.amber : c.primary} />
-              <View>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                {ratio > 1 && <TradeDown size={15} color={c.red} strokeWidth={2} />}
                 <T size={12} color={ratio > 1 ? c.red : c.muted}>{ratio > 1 ? `Lewat ${rupiah(used - b.amount)}` : `Sisa ${rupiah(b.amount - used)}`}</T>
               </View>
             </Pressable>

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { ChevronLeft, ChevronRight } from '../../src/modules/ui/icons';
-import { Card, Columns, Empty, Grow, Progress, Row, Screen, T } from '../../src/modules/ui';
+import { Amount, Card, Columns, Empty, Grow, Progress, Row, Screen, T } from '../../src/modules/ui';
 import { useTheme } from '../../src/constants/theme';
 import { useFinance } from '../../src/services/financeData';
 import { monthKey, monthSummary, shiftMonth } from '../../src/lib/finance';
@@ -38,8 +38,8 @@ export default function Report() {
       <Columns
         left={<>
       <Card>
-        <Row style={{ justifyContent: 'space-between' }}><T muted>Pemasukan</T><T bold color={c.green}>{rupiah(s.income)}</T></Row>
-        <Row style={{ justifyContent: 'space-between' }}><T muted>Pengeluaran</T><T bold color={c.red}>{rupiah(s.expense)}</T></Row>
+        <Row style={{ justifyContent: 'space-between' }}><T muted>Pemasukan</T><Amount value={s.income} up /></Row>
+        <Row style={{ justifyContent: 'space-between' }}><T muted>Pengeluaran</T><Amount value={s.expense} up={false} /></Row>
         <Row style={{ justifyContent: 'space-between' }}><T muted>Selisih</T><T bold>{rupiah(s.income - s.expense)}</T></Row>
       </Card>
 

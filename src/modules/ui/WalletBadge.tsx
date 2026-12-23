@@ -1,9 +1,9 @@
 import React from 'react';
 import { View } from 'react-native';
-import { Banknote, Landmark, Smartphone, Wallet, type LucideIcon } from './icons';
+import { Banknote, Landmark, Smartphone, Wallet, type IconType } from './icons';
 
 // Ikon umum berwarna, bukan logo resmi bank atau e-wallet.
-const RULES: [RegExp, LucideIcon, string][] = [
+const RULES: [RegExp, IconType, string][] = [
   [/tunai|cash/i, Banknote, '#2E8B57'],
   [/bca/i, Landmark, '#0A5CA8'],
   [/gopay/i, Smartphone, '#008FB3'],

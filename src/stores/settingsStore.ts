@@ -14,6 +14,8 @@ interface SettingsState {
   /** 'lengkap': sidebar/bar menu; 'ringkas': menu lewat pop up. */
   layout: 'lengkap' | 'ringkas';
   chatSession: string;
+  /** Saldo disamarkan di layar. */
+  hideBalance: boolean;
   /** Id notifikasi yang sudah dibaca. */
   readNotifs: string[];
   autoAdvice: boolean;
@@ -29,6 +31,7 @@ interface SettingsState {
   setMotion: (enabled: boolean) => void;
   setLayout: (layout: 'lengkap' | 'ringkas') => void;
   setChatSession: (id: string) => void;
+  setHideBalance: (hide: boolean) => void;
   markRead: (ids: string[]) => void;
   setAutoAdvice: (enabled: boolean) => void;
   setDailyTarget: (target: number) => void;
@@ -84,6 +87,7 @@ export const useSettingsStore = create<SettingsState>()(
       motion: true,
       layout: 'lengkap',
       chatSession: 'default',
+      hideBalance: false,
       readNotifs: [],
       autoAdvice: true,
       dailyTarget: 100000,
@@ -98,6 +102,7 @@ export const useSettingsStore = create<SettingsState>()(
       setMotion: (motion) => set({ motion }),
       setLayout: (layout) => set({ layout }),
       setChatSession: (chatSession) => set({ chatSession }),
+      setHideBalance: (hideBalance) => set({ hideBalance }),
       // Dibatasi karena SecureStore hanya muat data kecil.
       markRead: (ids) => set((s) => ({ readNotifs: [...new Set([...ids, ...s.readNotifs])].slice(0, 40) })),
       setAutoAdvice: (autoAdvice) => set({ autoAdvice }),

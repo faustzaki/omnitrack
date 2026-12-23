@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { SlidersHorizontal, Trash2 } from '../../src/modules/ui/icons';
-import { Button, Card, Chips, Empty, Input, Press, Row, Screen, Sheet, T } from '../../src/modules/ui';
+import { Amount, Button, Card, Chips, Empty, Input, Press, Row, Screen, Sheet, T } from '../../src/modules/ui';
 import { useTheme } from '../../src/constants/theme';
 import { useFinance } from '../../src/services/financeData';
 import { deleteGrabLog, deleteTransaction, removeRow } from '../../src/services/localDb';
@@ -82,9 +82,7 @@ export default function History() {
                 <T numberOfLines={1}>{i.title}</T>
                 <T muted size={12} numberOfLines={1}>{i.sub}</T>
               </View>
-              <T bold numberOfLines={1} color={i.kind === 'income' ? c.green : i.kind === 'expense' ? c.red : c.muted} style={{ textAlign: 'right', fontVariant: ['tabular-nums'] }}>
-                {i.kind === 'income' ? '+' : i.kind === 'expense' ? '-' : ''}{rupiah(i.amount)}
-              </T>
+              {i.kind === 'transfer' ? <T bold muted numberOfLines={1}>{rupiah(i.amount)}</T> : <Amount value={i.amount} up={i.kind === 'income'} sign />}
               <Pressable accessibilityLabel="Hapus" onPress={() => remove(i)} style={{ width: 32, height: 40, alignItems: 'center', justifyContent: 'center' }}>
                 <Trash2 size={16} color={c.muted} />
               </Pressable>

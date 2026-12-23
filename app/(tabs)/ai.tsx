@@ -3,34 +3,39 @@ import { FlatList, KeyboardAvoidingView, Platform, TextInput, View } from 'react
 import { useFocusEffect } from '@react-navigation/native';
 import { useNetInfo } from '@react-native-community/netinfo';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { MessagesSquare, Send, Trash2, PlusBare } from '../../src/modules/ui/icons';
-import { Button, Loop, NAV_SPACE, Press, Reveal, Row, Sheet, T } from '../../src/modules/ui';
+import { History, Send, Trash2, Plus } from '../../src/modules/ui/icons';
+import { Button, NAV_SPACE, Press, Reveal, Row, Sheet, T, Title } from '../../src/modules/ui';
 import { Backdrop } from '../../src/modules/ui/Backdrop';
 import { AiLoader, Logo } from '../../src/modules/ui/Logo';
 import { useSettingsStore } from '../../src/stores/settingsStore';
 import { useTheme } from '../../src/constants/theme';
-import { clearChatHistory, getChatHistory, getChatSessions, insertChatMessage, deleteTransaction, insertTransaction, updateChatMessagePreview, type ChatSession } from '../../src/services/localDb';
-import { sendMessageToGemini } from '../../src/services/aiService';
+import { clearChatHistory, getChatHistory, getChatSessions, insertChatMessage, updateChatMessagePreview, type ChatSession } from '../../src/services/localDb';
+import { askOmniAI } from '../../src/services/aiService';
+import { planActions, runPlan, type AiAction, type Step } from '../../src/services/aiActions';
+import { loadFinance } from '../../src/services/financeData';
+import { syncRecurringReminders, syncSavingReminders } from '../../src/services/notificationService';
 import { flushToSupabase } from '../../src/services/syncQueue';
 import { confirm } from '../../src/lib/confirm';
 import { localDate, newId, rupiah } from '../../src/lib/format';
-import { toast } from '../../src/lib/toast';
+import { dataChanged, toast } from '../../src/lib/toast';
 import { useCompact, useLayout } from '../../src/lib/layout';
 import type { ChatMessage } from '../../src/types';
 
-const PROMPTS = ['Analisa pengeluaranku bulan ini', 'Buatkan rencana budget', 'Tips berhemat'];
+const PROMPTS = ['Pengeluaran terbesarku bulan ini apa?', 'Catat makan siang 25 ribu pakai GoPay', 'Buatkan budget dari pengeluaranku'];
 
-/** Draf transaksi dari AI; null kalau bukan draf yang valid. */
-function parseDraft(raw?: string | null) {
+type Proposal = { actions: AiAction[]; steps: Step[] };
+
+/** Usulan perubahan yang tersimpan di pesan AI; null kalau isinya tidak dikenal. */
+function parseProposal(raw?: string | null): Proposal | null {
   try {
     const p = JSON.parse(raw ?? '');
-    const amount = Number(p.data.amount);
-    if (p.action !== 'record_transaction' || !(amount > 0)) return null;
+    if (Array.isArray(p.actions) && Array.isArray(p.steps)) return p;
+    // Bentuk lama: satu draf transaksi.
+    if (p.action !== 'record_transaction' || !(Number(p.data.amount) > 0)) return null;
+    const { type, amount, category, note } = p.data;
     return {
-      type: p.data.type === 'income' ? ('income' as const) : ('expense' as const),
-      amount,
-      category: String(p.data.category || 'Lainnya'),
-      note: String(p.data.note || ''),
+      actions: [{ aksi: 'tambah_transaksi', jenis: type, nominal: amount, kategori: category, catatan: note }],
+      steps: [{ title: `Tambah ${type === 'income' ? 'pemasukan' : 'pengeluaran'} ${rupiah(Number(amount))}`, detail: [category, note].filter(Boolean).join(' · ') }],
     };
   } catch {
     return null;
@@ -59,7 +64,7 @@ function Reply({ text, color }: { text: string; color: string }) {
         return (
           <View key={i} style={{ flexDirection: 'row', gap: 8 }}>
             {marker && <T color={color}>{/\d/.test(marker[1]!) ? marker[1] : '•'}</T>}
-            <T bold={heading} color={color} style={[{ flexShrink: 1, minWidth: 0, lineHeight: 21, fontFamily: heading ? c.font.semibold : code ? undefined : c.font.reading ?? c.font.body }, WRAP]}>
+            <T bold={heading} color={color} style={[{ flexShrink: 1, minWidth: 0, lineHeight: 21, fontFamily: heading ? c.font.semibold : code ? undefined : c.font.body }, WRAP]}>
               {parts.map((part, n) => (n % 2 ? <T key={n} bold color={color}>{part}</T> : part))}
             </T>
           </View>
@@ -113,14 +118,12 @@ export default function AIScreen() {
     setInput('');
     setTyping(true);
     try {
-      // Minta jawaban dulu: riwayat yang dikirim ke AI belum berisi pesan ini.
-      const request = sendMessageToGemini({ text: value, sessionId: session });
+      // Riwayat diambil sebelum pesan ini disimpan supaya tidak terkirim dua kali.
+      const history = (await getChatHistory(12, session)).reverse();
       await push({ sender: 'user', text: value });
-      const reply = await request;
-      const block = reply.match(/```json\s*([\s\S]*?)\s*```/);
-      const draft = block && parseDraft(block[1]) ? block[1]! : null;
-      const clean = reply.replace(/```json[\s\S]*?```/g, '').trim() || 'Cek draf transaksi berikut:';
-      await push({ sender: 'ai', text: clean, is_preview: draft ? 1 : 0, preview_data: draft });
+      const { text: reply, actions } = await askOmniAI(value, history);
+      const steps = actions && planActions(actions, await loadFinance()).map(({ title, detail, danger }) => ({ title, detail, danger }));
+      await push({ sender: 'ai', text: reply, is_preview: actions ? 1 : 0, preview_data: actions ? JSON.stringify({ actions, steps }) : null });
     } catch (error) {
       await push({ sender: 'ai', text: `Gagal menjawab. ${error instanceof Error ? error.message : 'Tidak bisa menghubungi AI.'}` });
     } finally {
@@ -128,21 +131,39 @@ export default function AIScreen() {
     }
   };
 
+  const setPending = async (id: string, pending: boolean) => {
+    setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, is_preview: pending ? 1 : 0 } : m)));
+    await updateChatMessagePreview(id, pending);
+  };
+
+  const afterChange = async () => {
+    dataChanged();
+    flushToSupabase();
+    // Pengingat hanya ada di HP; di web panggilan ini memang gagal.
+    await Promise.allSettled([syncSavingReminders(), loadFinance().then((d) => syncRecurringReminders(d.recurring))]);
+  };
+
   const resolve = async (msg: ChatMessage, accept: boolean) => {
-    // Sembunyikan tombol lebih dulu supaya tidak tersimpan dua kali.
-    setMessages((prev) => prev.map((m) => (m.id === msg.id ? { ...m, is_preview: 0 } : m)));
+    // Tombol disembunyikan lebih dulu supaya tidak tersimpan dua kali.
+    await setPending(msg.id, false);
+    if (!accept) return push({ sender: 'ai', text: 'Tidak jadi disimpan.' });
     try {
-      await updateChatMessagePreview(msg.id, false);
-      const draft = parseDraft(msg.preview_data);
-      if (accept && draft) {
-        const id = newId();
-        await insertTransaction({ id, user_id: 'default-user', date: localDate(), ...draft });
-        flushToSupabase();
-        toast.saved('Transaksi berhasil tersimpan.', () => deleteTransaction(id));
-      }
-      await push({ sender: 'ai', text: accept ? 'Transaksi tersimpan.' : 'Pencatatan dibatalkan.' });
-    } catch {
-      toast.error('Gagal memproses draf.');
+      const proposal = parseProposal(msg.preview_data);
+      if (!proposal) throw new Error('isi usulan tidak terbaca');
+      // Diperiksa ulang karena data bisa berubah sejak usulan dibuat.
+      const plan = planActions(proposal.actions, await loadFinance());
+      const undo = await runPlan(plan);
+      const total = plan.length > 1 ? `${plan.length} perubahan` : 'Perubahan';
+      toast.saved(`${total} berhasil tersimpan.`, async () => {
+        await undo();
+        await push({ sender: 'ai', text: `${total} tadi sudah dibatalkan.` });
+        await afterChange();
+      });
+      await push({ sender: 'ai', text: `Tersimpan:\n${plan.map((s) => `- ${s.title}`).join('\n')}` });
+      await afterChange();
+    } catch (error) {
+      await setPending(msg.id, true);
+      toast.error(`Belum tersimpan: ${error instanceof Error ? error.message : 'terjadi kesalahan'}.`);
     }
   };
 
@@ -151,24 +172,23 @@ export default function AIScreen() {
       <Backdrop theme={c} />
       <View style={{ flex: 1, width: '100%', maxWidth: 760, alignSelf: 'center' }}>
       <Row style={{ paddingHorizontal: 16, paddingBottom: 12 }}>
-        <Logo ai size={32} color={c.primary} />
-        <T size={28} display style={{ flex: 1 }}>OmniAI</T>
+        <Logo ai size={36} />
+        <Title>OmniAI</Title>
         <Press accessibilityLabel="Ganti sesi obrolan" hitSlop={10} onPress={openSessions}>
-          <MessagesSquare size={21} color={c.text} />
+          <History size={21} color={c.text} />
         </Press>
         {messages.length > 0 && (
           <Press accessibilityLabel="Hapus obrolan" hitSlop={12} onPress={() => confirm('Hapus obrolan?', 'Semua pesan di sesi ini akan dihapus.', async () => { await clearChatHistory(session); setMessages([]); })}>
-            <Trash2 size={20} color={c.muted} />
+            <Trash2 size={20} color={c.text} />
           </Press>
         )}
       </Row>
 
       {messages.length === 0 && !typing ? (
         <View style={{ flex: 1, justifyContent: 'center', padding: 24, gap: 10 }}>
-          <Loop kind="float" style={{ alignSelf: 'center' }}>
-            <Logo ai size={88} color={c.primary} />
-          </Loop>
-          <T muted style={{ textAlign: 'center' }}>Tanya soal keuanganmu, atau minta catat transaksi.</T>
+          <Logo ai size={84} />
+          <T size={24} display>Mau tanya atau catat apa?</T>
+          <T muted style={{ marginBottom: 6 }}>OmniAI bisa membaca datamu dan mengusulkan perubahan. Tidak ada yang tersimpan sebelum kamu setuju.</T>
           {PROMPTS.map((p, i) => <Reveal key={p} index={i + 1}><Button label={p} variant="outline" disabled={offline} onPress={() => send(p)} /></Reveal>)}
         </View>
       ) : (
@@ -180,17 +200,21 @@ export default function AIScreen() {
           ListHeaderComponent={typing ? <AiLoader /> : null}
           renderItem={({ item }) => {
             const mine = item.sender === 'user';
-            const draft = item.is_preview ? parseDraft(item.preview_data) : null;
+            const proposal = item.is_preview ? parseProposal(item.preview_data) : null;
             return (
               <View style={{ alignSelf: mine ? 'flex-end' : 'flex-start', maxWidth: '85%', minWidth: 0, overflow: 'hidden', borderRadius: Math.min(c.radius, 18), padding: 12, gap: 8, backgroundColor: mine ? c.primary : c.card, borderWidth: mine && !c.shadow ? 0 : c.borderWidth, borderColor: c.border }}>
                 {mine ? <T color={c.onPrimary} style={WRAP}>{item.text}</T> : <Reply text={item.text} color={c.text} />}
-                {draft && (
+                {proposal && (
                   <>
-                    <T bold>{draft.type === 'income' ? 'Pemasukan' : 'Pengeluaran'} {rupiah(draft.amount)}</T>
-                    <T muted size={12}>{draft.category}{draft.note ? ` · ${draft.note}` : ''}</T>
-                    <Row style={{ flexWrap: 'wrap' }}>
+                    {proposal.steps.map((s, i) => (
+                      <View key={i} style={{ gap: 2, paddingTop: 8, borderTopWidth: 1, borderColor: c.border }}>
+                        <T bold color={s.danger ? c.red : c.text} style={WRAP}>{s.title}</T>
+                        <T muted size={12} style={WRAP}>{s.detail}</T>
+                      </View>
+                    ))}
+                    <Row style={{ flexWrap: 'wrap', marginTop: 2 }}>
                       <Button label="Batal" variant="outline" onPress={() => resolve(item, false)} />
-                      <Button label="Simpan" onPress={() => resolve(item, true)} />
+                      <Button label={proposal.steps.some((s) => s.danger) ? 'Ya, jalankan' : 'Simpan'} onPress={() => resolve(item, true)} />
                     </Row>
                   </>
                 )}
@@ -219,7 +243,7 @@ export default function AIScreen() {
       </View>
 
       <Sheet visible={!!sessions} title="Sesi obrolan" onClose={() => setSessions(null)}>
-        <Button label="Obrolan baru" icon={<PlusBare size={18} color={c.onPrimary} />} onPress={() => pick(newId())} />
+        <Button label="Obrolan baru" icon={<Plus size={18} color={c.onPrimary} />} onPress={() => pick(newId())} />
         {sessions?.map((s) => (
           <Row key={s.id} style={{ padding: 12, borderRadius: Math.min(c.radius, 16), borderWidth: 1, borderColor: s.id === session ? c.primary : c.border }}>
             <Press accessibilityLabel={`Buka sesi ${s.title ?? 'Obrolan'}`} onPress={() => pick(s.id)} style={{ flex: 1, minWidth: 0, gap: 2 }}>

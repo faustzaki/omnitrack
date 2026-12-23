@@ -20,7 +20,6 @@
       "package": "com.omnitrack.app",
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
-        "backgroundImage": "./assets/images/adaptive-background.png",
         "backgroundColor": "#171618"
       },
       "permissions": [

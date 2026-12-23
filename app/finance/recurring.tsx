@@ -1,14 +1,14 @@
 import React, { useState } from 'react';
 import { useLocalSearchParams } from 'expo-router';
 import { View } from 'react-native';
-import { Button, Card, Chips, DateField, Empty, Grid, Input, MoneyInput, Row, Screen, Sheet, T, toOptions } from '../../src/modules/ui';
+import { Amount, Button, Card, Chips, DateField, Empty, Grid, Input, MoneyInput, Row, Screen, Sheet, T, toOptions } from '../../src/modules/ui';
 import { useTheme } from '../../src/constants/theme';
 import { loadFinance, useFinance } from '../../src/services/financeData';
 import { deleteTransaction, insertTransaction, removeRow, saveRow } from '../../src/services/localDb';
 import { flushToSupabase } from '../../src/services/syncQueue';
 import { syncRecurringReminders } from '../../src/services/notificationService';
 import { DEFAULT_WALLET_ID, nextDate } from '../../src/lib/finance';
-import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, localDate, newId, parseDate, rupiah } from '../../src/lib/format';
+import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, localDate, newId, parseDate } from '../../src/lib/format';
 import { confirm } from '../../src/lib/confirm';
 import { toast } from '../../src/lib/toast';
 import type { Recurring } from '../../src/types';
@@ -79,7 +79,7 @@ export default function RecurringScreen() {
                 {r.frequency === 'monthly' ? 'Bulanan' : 'Mingguan'} · berikutnya {r.next_date}
               </T>
             </View>
-            <T bold color={r.type === 'income' ? c.green : c.red}>{rupiah(r.amount)}</T>
+            <Amount value={r.amount} up={r.type === 'income'} />
           </Row>
           <Row>
             <Button label={r.type === 'expense' ? 'Sudah dibayar' : 'Sudah diterima'} style={{ flex: 1 }} disabled={busy} onPress={() => record(r)} />

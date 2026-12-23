@@ -5,7 +5,7 @@ import { TriangleAlert } from './icons';
 import { useTheme } from '../../constants/theme';
 import { useConfirm } from '../../lib/confirm';
 import { useToast } from '../../lib/toast';
-import { Loop, Press, useMotion } from './motion';
+import { Press, useMotion } from './motion';
 
 const POP = { from: { opacity: 0, transform: [{ scale: 0.9 }] }, to: { opacity: 1, transform: [{ scale: 1 }] } };
 
@@ -28,9 +28,7 @@ export function ConfirmHost({ inSheet }: { inSheet?: boolean }) {
     <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center', padding: 24, zIndex: 90 }]}>
       <Pressable accessibilityLabel="Batal" onPress={close} style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.55)' }]} />
       <Animated.View accessibilityViewIsModal style={[{ width: '100%', maxWidth: 340, padding: 20, gap: 12, alignItems: 'center', backgroundColor: c.card, borderWidth: c.borderWidth, borderColor: c.border, borderRadius: c.radius, boxShadow: c.shadow }, motion && { animationName: POP, animationDuration: 220, animationTimingFunction: 'ease-out' }]}>
-        <Loop kind="breathe" duration={800}>
-          <TriangleAlert size={34} color={c.red} />
-        </Loop>
+        <TriangleAlert size={32} color={c.red} />
         <Text style={{ fontFamily: c.font.display, fontSize: 20, color: c.text, textAlign: 'center' }}>{ask.title}</Text>
         <Text style={{ fontFamily: c.font.body, fontSize: 13, lineHeight: 19, color: c.muted, textAlign: 'center' }}>{ask.message}</Text>
         <View style={{ flexDirection: 'row', gap: 10, alignSelf: 'stretch' }}>

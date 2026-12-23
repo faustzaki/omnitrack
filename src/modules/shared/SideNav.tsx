@@ -1,16 +1,16 @@
 import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { usePathname, useRouter } from 'expo-router';
-import { ChartColumn, Home, List, PiggyBank, Repeat, Settings, Sparkles, Target, Wallet, PlusBare } from '../ui/icons';
+import { ChartColumn, Home, List, PiggyBank, Repeat, Settings, Chat, Target, Wallet, Plus } from '../ui/icons';
 import { useTheme } from '../../constants/theme';
-import { Loop, Press } from '../ui/motion';
+import { Press } from '../ui/motion';
 import { Logo } from '../ui/Logo';
 
 const MAIN = [
   { label: 'Beranda', icon: Home, path: '/' },
   { label: 'Riwayat', icon: List, path: '/finance/history' },
   { label: 'Laporan', icon: ChartColumn, path: '/finance/report' },
-  { label: 'AI', icon: Sparkles, path: '/ai' },
+  { label: 'AI', icon: Chat, path: '/ai' },
 ] as const;
 
 const MANAGE = [
@@ -61,12 +61,11 @@ export const SideNav = () => {
   return (
     <View style={{ width: 72, alignItems: 'center', paddingVertical: 16, gap: 4, zIndex: 10, backgroundColor: c.card, borderRightWidth: c.borderWidth, borderColor: c.border }}>
       <View style={{ marginBottom: 10 }}>
-        <Logo size={40} />
+        <Logo size={28} />
       </View>
-      <View style={{ width: 44, height: 44, marginBottom: 8 }}>
-        <Loop kind="ping" duration={2200} style={{ position: 'absolute', width: 44, height: 44, borderRadius: 22, backgroundColor: c.primary }} />
+      <View style={{ marginBottom: 8 }}>
         <Press accessibilityLabel="Catat transaksi" onPress={() => go('/finance/transaction')} style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: c.primary, borderWidth: c.shadow ? c.borderWidth : 0, borderColor: c.border }}>
-          <PlusBare size={24} color={c.onPrimary} />
+          <Plus size={22} color={c.onPrimary} strokeWidth={2.2} />
         </Press>
       </View>
       {list(MAIN)}

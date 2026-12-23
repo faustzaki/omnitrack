@@ -5,15 +5,15 @@ import Animated, { type CSSTransitionProperties } from 'react-native-reanimated'
 import { LinearGradient } from 'expo-linear-gradient';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useRouter } from 'expo-router';
-import { ChevronLeft, Inbox } from './icons';
+import { ChevronLeft, Inbox, TradeDown, TradeUp } from './icons';
 import { useTheme } from '../../constants/theme';
-import { groupDigits, localDate, parseDate, toNumber } from '../../lib/format';
+import { groupDigits, localDate, parseDate, rupiah, toNumber } from '../../lib/format';
 import { useCompact, useLayout } from '../../lib/layout';
 import { Backdrop, Grain, Halftone } from './Backdrop';
-import { Grow, Loop, Press, Reveal, Shimmer } from './motion';
+import { Grow, Press, Reveal } from './motion';
 import { ToastHost } from './ToastHost';
 import { ConfirmHost } from './ConfirmHost';
-import { Logo } from './Logo';
+import { Logo, Wordmark } from './Logo';
 import { useToast } from '../../lib/toast';
 
 export { Grow, Loop, Press, Reveal } from './motion';
@@ -54,10 +54,14 @@ export function Screen({ title, back, right, logo, wide, maxWidth = 640, childre
               <ChevronLeft color={c.text} size={26} />
             </Press>
           )}
-          {logo && <Logo size={40} />}
-          <Text style={{ flex: 1, color: c.text, fontSize: logo && title === 'OmniTrack' ? 32 : 28, fontFamily: logo && title === 'OmniTrack' ? 'Wordmark' : c.font.display }}>
-            {logo && title === 'OmniTrack' ? 'omnitrack' : title}
-          </Text>
+          {logo && <Logo size={30} />}
+          {logo && title === 'OmniTrack' ? (
+            <View style={{ flex: 1 }}>
+              <Wordmark />
+            </View>
+          ) : (
+            <Title>{title}</Title>
+          )}
           {right}
         </View>
         {stagger(children)}
@@ -98,14 +102,13 @@ export function Hero({ children }: { children: React.ReactNode }) {
   const c = useTheme();
   const ledger = c.backdrop === 'ruled';
   return (
-    <View style={{ borderColor: c.border, borderWidth: c.id === 'bifrost' ? 0 : c.borderWidth, borderRadius: c.radius, boxShadow: c.shadow }}>
+    <View style={{ borderColor: c.border, borderWidth: c.backdrop === 'aura' ? 0 : c.borderWidth, borderRadius: c.radius, boxShadow: c.shadow }}>
       <View style={[StyleSheet.absoluteFill, { borderRadius: c.radius - c.borderWidth, overflow: 'hidden' }]}>
         <LinearGradient colors={c.hero} start={{ x: 0, y: 1 }} end={{ x: 1, y: 0.1 }} style={StyleSheet.absoluteFill} />
-        {c.backdrop === 'waves' && (
+        {c.backdrop === 'aura' && (
           <>
             <Halftone color={c.onHero} opacity={0.2} size={170} />
             <Grain opacity={0.45} />
-            <Shimmer color="rgba(255,255,255,0.28)" />
           </>
         )}
         {ledger && <View style={{ position: 'absolute', top: 0, bottom: 0, left: 16, width: 1, backgroundColor: c.accent }} />}
@@ -119,9 +122,46 @@ type TProps = { children: React.ReactNode; size?: number; muted?: boolean; bold?
 export function T({ children, size = 14, muted, bold, display, color, style, numberOfLines }: TProps) {
   const c = useTheme();
   return (
-    <Text numberOfLines={numberOfLines} style={[{ color: color ?? (muted ? c.muted : c.text), fontSize: size, fontFamily: display ? c.font.display : bold ? c.font.semibold : c.font.body }, style]}>
+    <Text numberOfLines={numberOfLines} style={[{ color: color ?? (muted ? c.muted : c.text), fontSize: size, fontFamily: display ? c.font.display : bold ? c.font.semibold : c.font.body, ...(display && { letterSpacing: size * -0.02 }) }, style]}>
       {children}
     </Text>
+  );
+}
+
+const INK_FROM = [242, 236, 138];
+const INK_TO = [245, 239, 220];
+
+/** Judul halaman: kuning pucat yang memudar ke krem, sama dengan tulisan logo. */
+export function Title({ children }: { children: string }) {
+  const c = useTheme();
+  const ink = c.dark && !c.flat;
+  const web = ink && Platform.OS === 'web';
+  const style = { flexShrink: 1, color: c.text, fontSize: 28, letterSpacing: -0.6, fontFamily: c.font.display };
+  const clip = { color: 'transparent', backgroundImage: `linear-gradient(20deg, rgb(${INK_FROM}) 12%, rgb(${INK_TO}) 58%)`, backgroundClip: 'text', WebkitBackgroundClip: 'text' } as object;
+  // Di HP teks tidak bisa diisi gradien, jadi warnanya bergeser per huruf.
+  const shade = (i: number) => {
+    const k = Math.min(1, i / Math.max(1, children.length * 0.6));
+    return `rgb(${INK_FROM.map((v, n) => Math.round(v + (INK_TO[n]! - v) * k)).join(',')})`;
+  };
+  return (
+    <View style={{ flex: 1, minWidth: 0, flexDirection: 'row' }}>
+      <Text accessibilityRole="header" accessibilityLabel={children} style={[style, web && clip]}>
+        {ink && !web ? [...children].map((ch, i) => <Text key={i} style={{ color: shade(i) }}>{ch}</Text>) : children}
+      </Text>
+    </View>
+  );
+}
+
+/** Nominal berwarna: hijau dengan grafik naik, merah dengan grafik turun. */
+export function Amount({ value, up, sign, size = 14 }: { value: number; up: boolean; sign?: boolean; size?: number }) {
+  const c = useTheme();
+  const color = up ? c.green : c.red;
+  const Icon = up ? TradeUp : TradeDown;
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+      <Icon size={size + 3} color={color} strokeWidth={2} />
+      <T bold size={size} color={color} numberOfLines={1}>{sign ? (up ? '+' : '-') : ''}{rupiah(value)}</T>
+    </View>
   );
 }
 
@@ -254,9 +294,7 @@ export function Empty({ text }: { text: string }) {
   const c = useTheme();
   return (
     <View style={{ alignItems: 'center', gap: 8, paddingVertical: 12 }}>
-      <Loop kind="float">
-        <Inbox size={30} color={c.muted} />
-      </Loop>
+      <Inbox size={28} color={c.muted} />
       <T muted style={{ textAlign: 'center' }}>{text}</T>
     </View>
   );
