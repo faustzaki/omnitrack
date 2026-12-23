@@ -1,15 +1,17 @@
 import React, { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { ChevronLeft, ChevronRight } from 'lucide-react-native';
-import { Card, Empty, Progress, Row, Screen, T } from '../../src/modules/ui';
+import { Card, Columns, Empty, Progress, Row, Screen, T } from '../../src/modules/ui';
 import { useTheme } from '../../src/constants/theme';
 import { useFinance } from '../../src/services/financeData';
 import { monthKey, monthSummary, shiftMonth } from '../../src/lib/finance';
 import { MONTHS, rupiah } from '../../src/lib/format';
+import { useLayout } from '../../src/lib/layout';
 
 export default function Report() {
   const c = useTheme();
   const { data } = useFinance();
+  const { columns } = useLayout();
   const [offset, setOffset] = useState(0);
   const month = shiftMonth(new Date(), offset);
   const txs = data?.txs ?? [];
@@ -22,8 +24,8 @@ export default function Report() {
   const max = Math.max(1, ...trend.map((t) => t.value));
 
   return (
-    <Screen title="Laporan">
-      <Row style={{ justifyContent: 'space-between' }}>
+    <Screen title="Laporan" wide>
+      <Row style={{ justifyContent: columns ? 'flex-start' : 'space-between' }}>
         <Pressable accessibilityLabel="Bulan sebelumnya" hitSlop={12} onPress={() => setOffset(offset - 1)}>
           <ChevronLeft color={c.text} />
         </Pressable>
@@ -33,6 +35,8 @@ export default function Report() {
         </Pressable>
       </Row>
 
+      <Columns
+        left={<>
       <Card>
         <Row style={{ justifyContent: 'space-between' }}><T muted>Pemasukan</T><T bold color={c.green}>{rupiah(s.income)}</T></Row>
         <Row style={{ justifyContent: 'space-between' }}><T muted>Pengeluaran</T><T bold color={c.red}>{rupiah(s.expense)}</T></Row>
@@ -52,7 +56,8 @@ export default function Report() {
         ))}
         {cats.length === 0 && <Empty text="Belum ada pengeluaran di bulan ini." />}
       </Card>
-
+        </>}
+        right={
       <Card>
         <T bold>Pengeluaran 6 bulan</T>
         <Row style={{ alignItems: 'flex-end', height: 150, gap: 8 }}>
@@ -65,6 +70,8 @@ export default function Report() {
           ))}
         </Row>
       </Card>
+        }
+      />
     </Screen>
   );
 }

@@ -4,7 +4,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import * as Haptics from 'expo-haptics';
 import { Camera, Image as ImageIcon } from 'lucide-react-native';
-import { Button, Card, Chips, DateField, Input, MoneyInput, Row, Screen, T, toOptions } from '../../src/modules/ui';
+import { Button, Card, Chips, Columns, DateField, Input, MoneyInput, Row, Screen, T, toOptions } from '../../src/modules/ui';
 import { useTheme } from '../../src/constants/theme';
 import { useFinance } from '../../src/services/financeData';
 import { insertTransaction } from '../../src/services/localDb';
@@ -85,7 +85,9 @@ export default function AddTransaction() {
   const categories = draft.type === 'expense' ? EXPENSE_CATEGORIES : INCOME_CATEGORIES;
 
   return (
-    <Screen title="Catat transaksi">
+    <Screen title="Catat transaksi" wide>
+      <Columns
+        left={<>
       <Card>
         <T bold>Scan struk</T>
         {scanning ? (
@@ -106,7 +108,8 @@ export default function AddTransaction() {
         <Input label="Catat cepat (bisa offline)" placeholder='Contoh: "kopi 18rb" atau "gaji 3jt"' value={quick} onChangeText={setQuick} onSubmitEditing={applyQuick} returnKeyType="done" />
         {quick.length > 0 && <Button label="Isi form" variant="outline" onPress={applyQuick} />}
       </Card>
-
+        </>}
+        right={
       <Card>
         <Chips options={[{ value: 'expense', label: 'Pengeluaran' }, { value: 'income', label: 'Pemasukan' }]} value={draft.type} onChange={(type) => set({ type, category: type === 'expense' ? 'Makanan' : 'Gaji' })} />
         <MoneyInput label="Nominal (Rp)" value={draft.amount} onChange={(amount) => set({ amount })} />
@@ -118,6 +121,8 @@ export default function AddTransaction() {
         <Input label="Catatan" value={draft.note} onChangeText={(note) => set({ note })} maxLength={150} />
         <Button label="Simpan" onPress={save} disabled={saving || scanning} />
       </Card>
+        }
+      />
     </Screen>
   );
 }

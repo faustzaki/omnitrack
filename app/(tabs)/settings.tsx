@@ -3,7 +3,7 @@ import { Switch } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import * as WebBrowser from 'expo-web-browser';
 import * as Haptics from 'expo-haptics';
-import { Button, Card, Chips, Input, MoneyInput, Row, Screen, T } from '../../src/modules/ui';
+import { Button, Card, Chips, Columns, Input, MoneyInput, Row, Screen, T } from '../../src/modules/ui';
 import { useSettingsStore } from '../../src/stores/settingsStore';
 import { clearAllData, getPendingSync, upsertSettings } from '../../src/services/localDb';
 import { flushToSupabase } from '../../src/services/syncQueue';
@@ -66,7 +66,9 @@ export default function SettingsScreen() {
     );
 
   return (
-    <Screen title="Pengaturan" back>
+    <Screen title="Pengaturan" back wide>
+      <Columns
+        left={<>
       <Card>
         <Input label="Nama" value={s.userName} onChangeText={s.setUserName} />
         <MoneyInput label="Batas pengeluaran harian (Rp, 0 = tanpa batas)" value={s.dailyTarget} onChange={(n) => { s.setDailyTarget(n); persist({ dailyTarget: n }); }} />
@@ -80,7 +82,8 @@ export default function SettingsScreen() {
           <Switch value={s.hapticEnabled} onValueChange={(v) => { s.setHapticEnabled(v); if (v) Haptics.impactAsync(); persist({ hapticEnabled: v }); }} />
         </Row>
       </Card>
-
+        </>}
+        right={<>
       <Card>
         <Row style={{ justifyContent: 'space-between' }}>
           <T bold style={{ flex: 1 }}>Saran AI otomatis</T>
@@ -107,6 +110,8 @@ export default function SettingsScreen() {
         <T muted size={12}>OmniTrack · Lisensi MIT · © 2026 Faust & Gemini</T>
         <Button label="Repositori" variant="outline" onPress={() => WebBrowser.openBrowserAsync('https://github.com/faustzaki/omnitrack')} />
       </Card>
+        </>}
+      />
     </Screen>
   );
 }

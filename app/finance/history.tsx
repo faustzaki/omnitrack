@@ -39,7 +39,7 @@ export default function History() {
     });
 
   return (
-    <Screen title="Riwayat">
+    <Screen title="Riwayat" maxWidth={860}>
       <Input placeholder="Cari catatan atau kategori" value={query} onChangeText={setQuery} />
       <Chips options={[{ value: 'all', label: 'Semua' }, { value: 'expense', label: 'Keluar' }, { value: 'income', label: 'Masuk' }, { value: 'transfer', label: 'Transfer' }]} value={filter} onChange={setFilter} />
       <Card>

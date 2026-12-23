@@ -12,6 +12,7 @@ import { flushToSupabase } from '../../src/services/syncQueue';
 import { confirm } from '../../src/lib/confirm';
 import { localDate, newId, rupiah } from '../../src/lib/format';
 import { toast } from '../../src/lib/toast';
+import { useLayout } from '../../src/lib/layout';
 import type { ChatMessage } from '../../src/types';
 
 const PROMPTS = ['Analisa pengeluaranku bulan ini', 'Buatkan rencana budget', 'Tips berhemat'];
@@ -36,6 +37,7 @@ function parseDraft(raw?: string | null) {
 export default function AIScreen() {
   const c = useTheme();
   const insets = useSafeAreaInsets();
+  const { desktop } = useLayout();
   const offline = useNetInfo().isConnected === false;
   const [messages, setMessages] = useState<ChatMessage[]>([]); // terbaru di depan
   const [input, setInput] = useState('');
@@ -89,7 +91,8 @@ export default function AIScreen() {
   };
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top + 12 }}>
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top + (desktop ? 24 : 12) }}>
+      <View style={{ flex: 1, width: '100%', maxWidth: 760, alignSelf: 'center' }}>
       <Row style={{ paddingHorizontal: 16, paddingBottom: 12 }}>
         <T size={24} bold style={{ flex: 1 }}>OmniAI</T>
         {messages.length > 0 && (
@@ -133,7 +136,7 @@ export default function AIScreen() {
         />
       )}
 
-      <Row style={{ paddingHorizontal: 12, paddingTop: 8, paddingBottom: NAV_SPACE + insets.bottom - 20 }}>
+      <Row style={{ paddingHorizontal: 12, paddingTop: 8, paddingBottom: desktop ? 24 : NAV_SPACE + insets.bottom - 20 }}>
         <TextInput
           value={input}
           onChangeText={setInput}
@@ -149,6 +152,7 @@ export default function AIScreen() {
           <Send size={20} color={c.onPrimary} />
         </Pressable>
       </Row>
+      </View>
     </KeyboardAvoidingView>
   );
 }

@@ -1,26 +1,29 @@
 import React, { useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, TextInput, TextInputProps, View, ViewStyle, StyleProp } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, TextInputProps, View, ViewStyle, StyleProp } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useRouter } from 'expo-router';
 import { ChevronLeft } from 'lucide-react-native';
 import { useTheme } from '../../constants/theme';
 import { groupDigits, localDate, parseDate, toNumber } from '../../lib/format';
+import { useLayout } from '../../lib/layout';
 
 export const NAV_SPACE = 110;
 
-export function Screen({ title, back, right, children }: { title: string; back?: boolean; right?: React.ReactNode; children: React.ReactNode }) {
+/** `wide`: layar memakai dua kolom, jadi boleh melebar kalau ruangnya cukup. */
+export function Screen({ title, back, right, wide, maxWidth = 640, children }: { title: string; back?: boolean; right?: React.ReactNode; wide?: boolean; maxWidth?: number; children: React.ReactNode }) {
   const c = useTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const { desktop, columns } = useLayout();
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: c.bg }}>
       <ScrollView
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ padding: 16, paddingTop: insets.top + 12, paddingBottom: NAV_SPACE + insets.bottom, gap: 12, width: '100%', maxWidth: 640, alignSelf: 'center' }}
+        contentContainerStyle={{ padding: desktop ? 32 : 16, paddingTop: insets.top + (desktop ? 24 : 12), paddingBottom: (desktop ? 32 : NAV_SPACE) + insets.bottom, gap: 12, width: '100%', maxWidth: wide && columns ? 1100 : maxWidth, alignSelf: 'center' }}
       >
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 40 }}>
-          {back && (
+          {back && !desktop && (
             <Pressable accessibilityLabel="Kembali" hitSlop={12} onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}>
               <ChevronLeft color={c.text} size={26} />
             </Pressable>
@@ -31,6 +34,28 @@ export function Screen({ title, back, right, children }: { title: string; back?:
         {children}
       </ScrollView>
     </KeyboardAvoidingView>
+  );
+}
+
+/** Dua kolom di layar lebar; di HP ditumpuk dengan urutan kiri lalu kanan. */
+export function Columns({ left, right }: { left: React.ReactNode; right: React.ReactNode }) {
+  const { columns } = useLayout();
+  const column = columns ? { flex: 1, minWidth: 0, gap: 12 } : { gap: 12 };
+  return (
+    <View style={{ flexDirection: columns ? 'row' : 'column', alignItems: columns ? 'flex-start' : 'stretch', gap: 12 }}>
+      <View style={column}>{left}</View>
+      <View style={column}>{right}</View>
+    </View>
+  );
+}
+
+/** Daftar kartu: dua per baris di layar lebar. */
+export function Grid({ children }: { children: React.ReactNode }) {
+  const { columns } = useLayout();
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 12 }}>
+      {React.Children.map(children, (child) => child && <View style={{ width: columns ? '48.5%' : '100%' }}>{child}</View>)}
+    </View>
   );
 }
 
@@ -134,11 +159,13 @@ export function DateField({ label, value, onChange }: { label: string; value: st
 export function Sheet({ visible, title, onClose, children }: { visible: boolean; title: string; onClose: () => void; children: React.ReactNode }) {
   const c = useTheme();
   const insets = useSafeAreaInsets();
+  const { desktop } = useLayout();
+  // HP: lembar dari bawah. Desktop: dialog di tengah.
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, justifyContent: 'flex-end' }}>
-        <Pressable accessibilityLabel="Tutup" onPress={onClose} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.45)' }} />
-        <View style={{ maxHeight: '85%', backgroundColor: c.card, borderTopLeftRadius: 24, borderTopRightRadius: 24 }}>
+    <Modal visible={visible} transparent animationType={desktop ? 'fade' : 'slide'} onRequestClose={onClose}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, justifyContent: desktop ? 'center' : 'flex-end' }}>
+        <Pressable accessibilityLabel="Tutup" onPress={onClose} style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.45)' }]} />
+        <View style={[{ maxHeight: '85%', backgroundColor: c.card, borderTopLeftRadius: 24, borderTopRightRadius: 24 }, desktop && { width: 480, alignSelf: 'center', borderRadius: 20 }]}>
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingBottom: insets.bottom + 20, gap: 12 }}>
             <T size={18} bold>{title}</T>
             {children}

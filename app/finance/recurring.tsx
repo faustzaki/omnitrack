@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { View } from 'react-native';
-import { Button, Card, Chips, DateField, Empty, Input, MoneyInput, Row, Screen, Sheet, T, toOptions } from '../../src/modules/ui';
+import { Button, Card, Chips, DateField, Empty, Grid, Input, MoneyInput, Row, Screen, Sheet, T, toOptions } from '../../src/modules/ui';
 import { useTheme } from '../../src/constants/theme';
 import { loadFinance, useFinance } from '../../src/services/financeData';
 import { insertTransaction, removeRow, saveRow } from '../../src/services/localDb';
@@ -54,7 +54,8 @@ export default function RecurringScreen() {
   };
 
   return (
-    <Screen title="Transaksi rutin" back>
+    <Screen title="Transaksi rutin" back wide>
+      <Grid>
       {items.map((r) => (
         <Card key={r.id}>
           <Row style={{ justifyContent: 'space-between' }}>
@@ -72,6 +73,7 @@ export default function RecurringScreen() {
           </Row>
         </Card>
       ))}
+      </Grid>
       {items.length === 0 && <Card><Empty text="Tambahkan tagihan atau gaji rutin supaya diingatkan." /></Card>}
       <Button label="Tambah jadwal" variant="outline" onPress={() => setDraft(empty())} />
 

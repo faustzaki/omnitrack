@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { View } from 'react-native';
-import { Button, Card, Chips, DateField, Empty, Input, MoneyInput, Progress, Row, Screen, Sheet, T } from '../../src/modules/ui';
+import { Button, Card, Chips, DateField, Empty, Grid, Input, MoneyInput, Progress, Row, Screen, Sheet, T } from '../../src/modules/ui';
 import { useFinance } from '../../src/services/financeData';
 import { deleteSavingGoal, insertSavingGoal, insertSavingRecord } from '../../src/services/localDb';
 import { flushToSupabase } from '../../src/services/syncQueue';
@@ -44,7 +44,8 @@ export default function Saving() {
   };
 
   return (
-    <Screen title="Tabungan" back>
+    <Screen title="Tabungan" back wide>
+      <Grid>
       {data?.goals.map((g) => {
         const records = data.records.filter((r) => r.saving_goal_id === g.id);
         return (
@@ -78,6 +79,7 @@ export default function Saving() {
           </Card>
         );
       })}
+      </Grid>
       {!data?.goals.length && <Card><Empty text="Belum ada target tabungan." /></Card>}
       <Button label="Buat target" variant="outline" onPress={() => setGoal({ title: '', target: 0, date: '', frequency: 'Mingguan' })} />
 

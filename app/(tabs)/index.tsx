@@ -3,17 +3,19 @@ import { Pressable, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import NetInfo from '@react-native-community/netinfo';
 import { Camera, PiggyBank, Repeat, Settings, Target, Wallet as WalletIcon, Sparkles } from 'lucide-react-native';
-import { Button, Card, Empty, Progress, Row, Screen, T } from '../../src/modules/ui';
+import { Button, Card, Columns, Empty, Progress, Row, Screen, T } from '../../src/modules/ui';
 import { useTheme } from '../../src/constants/theme';
 import { useFinance } from '../../src/services/financeData';
 import { buildInsights, monthKey, monthSummary } from '../../src/lib/finance';
 import { localDate, rupiah } from '../../src/lib/format';
 import { useSettingsStore } from '../../src/stores/settingsStore';
 import { loadAdvice } from '../../src/services/adviceCache';
+import { useLayout } from '../../src/lib/layout';
 
 export default function Dashboard() {
   const c = useTheme();
   const router = useRouter();
+  const { desktop } = useLayout();
   const { data } = useFinance();
   const { userName, dailyTarget, autoAdvice } = useSettingsStore();
   const [advice, setAdvice] = useState<string[]>([]);
@@ -53,13 +55,18 @@ export default function Dashboard() {
 
   return (
     <Screen
-      title={userName ? `Halo, ${userName}` : 'OmniTrack'}
+      wide
+      title={userName ? `Halo, ${userName}` : desktop ? 'Beranda' : 'OmniTrack'}
       right={
-        <Pressable accessibilityLabel="Pengaturan" hitSlop={12} onPress={() => router.navigate('/settings')}>
-          <Settings color={c.text} size={22} />
-        </Pressable>
+        desktop ? undefined : (
+          <Pressable accessibilityLabel="Pengaturan" hitSlop={12} onPress={() => router.navigate('/settings')}>
+            <Settings color={c.text} size={22} />
+          </Pressable>
+        )
       }
     >
+      <Columns
+        left={<>
       <Card>
         <T muted size={13}>Saldo total</T>
         <T size={32} bold>{rupiah(data.balance)}</T>
@@ -86,15 +93,16 @@ export default function Dashboard() {
         <Button label="Catat manual" variant="outline" style={{ flex: 1 }} onPress={() => router.navigate('/finance/transaction')} />
       </Row>
 
-      <Row>
+      {!desktop && <Row>
         {menu.map(({ label, icon: Icon, path }) => (
           <Pressable key={path} onPress={() => router.navigate(path as never)} style={{ flex: 1, alignItems: 'center', gap: 6, paddingVertical: 12, borderRadius: 14, backgroundColor: c.card, borderWidth: 1, borderColor: c.border }}>
             <Icon size={20} color={c.primary} />
             <T size={12}>{label}</T>
           </Pressable>
         ))}
-      </Row>
-
+      </Row>}
+        </>}
+        right={<>
       {(insights.length > 0 || advice.length > 0) && (
         <Card>
           <Row>
@@ -131,6 +139,8 @@ export default function Dashboard() {
         ))}
         {data.txs.length === 0 && <Empty text="Belum ada transaksi. Coba scan struk pertamamu." />}
       </Card>
+        </>}
+      />
     </Screen>
   );
 }
