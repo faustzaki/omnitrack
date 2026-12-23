@@ -24,7 +24,7 @@ import { DatabaseForm } from '../../src/modules/shared/DatabaseForm';
 import { exportBackupData, importBackupData } from '../../src/services/dataBackup';
 import { syncRecurringReminders, syncSavingReminders } from '../../src/services/notificationService';
 import { confirm } from '../../src/lib/confirm';
-import { hasDummyData, removeDummyData, seedDummyChat, seedDummyData } from '../../src/services/devSeed';
+import { SampleForm } from '../../src/modules/shared/SampleData';
 import { toast } from '../../src/lib/toast';
 import { tr, type Language } from '../../src/lib/i18n';
 import { loadFinance } from '../../src/services/financeData';
@@ -95,24 +95,6 @@ export default function SettingsScreen() {
         toast.success(tr('Semua data telah dihapus.'));
       }),
     );
-
-  const fillDummy = async () => {
-    try {
-      if (await hasDummyData()) return toast.info(tr('Data contoh sudah ada.'));
-      const total = await seedDummyData();
-      await countPending();
-      toast.success(tr('Data contoh terisi: {0} transaksi.', total));
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : tr('Gagal mengisi data contoh.'));
-    }
-  };
-
-  const clearDummy = () =>
-    confirm(tr('Hapus data contoh?'), tr('Hanya data contoh yang dihapus, catatanmu sendiri tetap ada.'), async () => {
-      await removeDummyData();
-      await countPending();
-      toast.success(tr('Data contoh dihapus.'));
-    });
 
   const changeLanguage = async (language: Language) => {
     s.setLanguage(language);
@@ -193,15 +175,6 @@ export default function SettingsScreen() {
     </>
   );
 
-  const contoh = (
-    <>
-      <T muted size={12}>{tr('Hanya muncul di mode development.')}</T>
-      <Button label={tr('Isi data contoh')} variant="outline" onPress={fillDummy} />
-      <Button label={tr('Isi contoh chat AI')} variant="outline" onPress={async () => ((await seedDummyChat()) ? toast.success(tr('Contoh chat terisi. Buka halaman AI.')) : toast.info(tr('Contoh chat sudah ada.')))} />
-      <Button label={tr('Hapus data contoh')} variant="danger" onPress={clearDummy} />
-    </>
-  );
-
   const tentang = (
     <>
       {!!appVersion && <T bold>{tr('Versi {0}', appVersion)}</T>}
@@ -218,7 +191,7 @@ export default function SettingsScreen() {
       ...(captureSupported ? [{ key: 'otomatis' as const, label: tr('Catat otomatis'), value: s.autoCapture ? tr('Aktif') : tr('Mati'), icon: Flash, body: <AutoCaptureForm /> }] : []),
       { key: 'ai' as const, label: tr('Asisten AI'), value: tr(PERSONALITIES.find((p) => p.value === s.aiPersonality)?.label ?? ''), icon: Chat, body: ai },
       { key: 'data' as const, label: tr('Data & cadangan'), value: !connected || !cloudUser ? tr('Hanya di perangkat') : pending > 0 ? tr('{0} belum sinkron', pending) : tr('Tersinkron'), icon: Database, body: cadangan },
-      ...(__DEV__ ? [{ key: 'contoh' as const, label: tr('Data contoh'), value: 'Development', icon: FlaskConical, body: contoh }] : []),
+      { key: 'contoh' as const, label: tr('Data contoh'), value: '', icon: FlaskConical, body: <SampleForm onChanged={countPending} /> },
       { key: 'tentang' as const, label: tr('Tentang'), value: appVersion, icon: Info, body: tentang },
     ];
     return (
@@ -262,12 +235,10 @@ export default function SettingsScreen() {
             <T bold>{tr('Data')}</T>
             {cadangan}
           </Card>
-          {__DEV__ && (
-            <Card>
-              <T bold>{tr('Data contoh')}</T>
-              {contoh}
-            </Card>
-          )}
+          <Card>
+            <T bold>{tr('Data contoh')}</T>
+            <SampleForm onChanged={countPending} />
+          </Card>
           <Card>{tentang}</Card>
         </>}
       />

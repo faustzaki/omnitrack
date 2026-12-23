@@ -14,6 +14,7 @@ import { useCompact, useLayout } from '../../src/lib/layout';
 import { NotifBell } from '../../src/modules/shared/NotifBell';
 import { SafeToday } from '../../src/modules/shared/SafeToday';
 import { DetectedCard } from '../../src/modules/shared/DetectedCard';
+import { SampleCard } from '../../src/modules/shared/SampleData';
 import { syncWidget } from '../../src/services/widget';
 import { tr, trName } from '../../src/lib/i18n';
 
@@ -103,6 +104,7 @@ export default function Dashboard() {
         </Hero>
 
         <DetectedCard data={data} />
+        <SampleCard data={data} />
 
         {more > 0 && (
           <Press accessibilityLabel={tr('Lihat insight')} onPress={() => setOpen(true)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, borderRadius: c.radius, backgroundColor: c.card, borderWidth: c.borderWidth, borderColor: c.border, boxShadow: c.shadow }}>
@@ -180,6 +182,7 @@ export default function Dashboard() {
       </Hero>
 
       <DetectedCard data={data} />
+      <SampleCard data={data} />
 
       <Row>
         <Button label={tr('Scan struk')} icon={<Camera size={18} color={c.onPrimary} />} style={{ flex: 1 }} onPress={() => router.navigate({ pathname: '/finance/transaction', params: { scan: String(Date.now()) } })} />

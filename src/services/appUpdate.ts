@@ -10,7 +10,6 @@ import { useSettingsStore } from '../stores/settingsStore';
 // EAS Update yang langsung terpasang tanpa mengunduh APK.
 
 const REPO = 'faustzaki/omnitrack';
-export const RELEASES_URL = `https://github.com/${REPO}/releases/latest`;
 
 export const appVersion = Application.nativeApplicationVersion ?? '';
 

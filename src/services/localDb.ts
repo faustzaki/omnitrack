@@ -398,45 +398,6 @@ export async function getTasksByUser(userId: string): Promise<TaskRow[]> {
   }
 }
 
-export async function updateTaskStatus(id: string, is_completed: boolean): Promise<void> {
-  try {
-    const db = await getDb();
-    await db.runAsync(
-      `UPDATE tasks SET is_completed = ?, sync_action = 'UPDATE', synced = 0 WHERE id = ?`,
-      [is_completed ? 1 : 0, id]
-    );
-  } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : 'Unknown update error';
-    throw new Error(`[localDb] updateTaskStatus failed: ${message}`);
-  }
-}
-
-export async function updateTaskExpiresAt(id: string, expires_at: string): Promise<void> {
-  try {
-    const db = await getDb();
-    await db.runAsync(
-      `UPDATE tasks SET expires_at = ?, sync_action = 'UPDATE', synced = 0 WHERE id = ?`,
-      [expires_at, id]
-    );
-  } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : 'Unknown update error';
-    throw new Error(`[localDb] updateTaskExpiresAt failed: ${message}`);
-  }
-}
-
-export async function deleteTask(id: string): Promise<void> {
-  try {
-    const db = await getDb();
-    await db.runAsync(
-      `UPDATE tasks SET sync_action = 'DELETE', synced = 0 WHERE id = ?`,
-      [id]
-    );
-  } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : 'Unknown delete error';
-    throw new Error(`[localDb] deleteTask failed: ${message}`);
-  }
-}
-
 // ────────────────────────────────────────────────────────────
 // 5. CRUD — Savings
 // ────────────────────────────────────────────────────────────

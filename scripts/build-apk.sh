@@ -30,7 +30,7 @@ env "ORG_GRADLE_PROJECT_android.injected.signing.store.file=$(cygpath -m "$KEYS/
     "ORG_GRADLE_PROJECT_android.injected.signing.store.password=$PASS" \
     "ORG_GRADLE_PROJECT_android.injected.signing.key.alias=omnitrack" \
     "ORG_GRADLE_PROJECT_android.injected.signing.key.password=$PASS" \
-    ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures="${ARCHS:-arm64-v8a,armeabi-v7a}" \
+    ./gradlew assembleRelease --no-daemon -Pandroid.enableMinifyInReleaseBuilds=true -Pandroid.enableShrinkResourcesInReleaseBuilds=true -PreactNativeArchitectures="${ARCHS:-arm64-v8a,armeabi-v7a}" \
     --max-workers=2 -Dorg.gradle.parallel=false -Pkotlin.compiler.execution.strategy=in-process -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g"
 
 VERSION="$(node -p "require('$(cygpath -m "$WORK")/app.json').expo.version")"

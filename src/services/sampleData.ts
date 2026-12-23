@@ -1,4 +1,4 @@
-// Data contoh untuk mode development. Semua baris bisa dihapus lagi lewat removeDummyData().
+// Data contoh untuk mencoba aplikasi. Semua baris bisa dihapus lagi lewat removeDummyData().
 import {
   deleteChatMessage,
   deleteSavingGoal,
@@ -24,7 +24,7 @@ const PREFIX = 'dummy-';
 /** Budget memakai id `budget-<kategori>` seperti aplikasi, jadi ditandai lewat created_at. */
 const BUDGET_MARK = '2000-01-01T00:00:00.000Z';
 
-const isDummy = (row: { id: string }) => row.id.startsWith(PREFIX);
+export const isDummy = (row: { id: string }) => row.id.startsWith(PREFIX);
 
 export async function hasDummyData() {
   return (await getTransactionsByUser(USER)).some(isDummy);
