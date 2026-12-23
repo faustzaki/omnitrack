@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { SlidersHorizontal, Trash2 } from '../../src/modules/ui/icons';
 import { Amount, Button, Card, Chips, Empty, Input, Press, Row, Screen, Sheet, T } from '../../src/modules/ui';
@@ -8,7 +8,7 @@ import { deleteGrabLog, deleteTransaction, removeRow } from '../../src/services/
 import { flushToSupabase } from '../../src/services/syncQueue';
 import { confirm } from '../../src/lib/confirm';
 import { localDate, rupiah } from '../../src/lib/format';
-import { tr, trName } from '../../src/lib/i18n';
+import { tr, trName, useLanguage } from '../../src/lib/i18n';
 
 type Item = { id: string; date: string; title: string; sub: string; amount: number; kind: 'income' | 'expense' | 'transfer'; remove: () => Promise<void> };
 
@@ -25,9 +25,26 @@ function periodStart(period: Period): string {
   return period === 'all' ? '' : localDate(d);
 }
 
+const HistoryRow = React.memo(function HistoryRow({ item: i, onRemove }: { item: Item; onRemove: (item: Item) => void }) {
+  const c = useTheme();
+  return (
+    <View style={{ height: 58, flexDirection: 'row', alignItems: 'center', gap: 10, borderBottomWidth: 1, borderColor: `${c.muted}26` }}>
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+        <T numberOfLines={1}>{i.title}</T>
+        <T muted size={12} numberOfLines={1}>{i.sub}</T>
+      </View>
+      {i.kind === 'transfer' ? <T bold muted numberOfLines={1}>{rupiah(i.amount)}</T> : <Amount value={i.amount} up={i.kind === 'income'} sign />}
+      <Pressable accessibilityLabel={tr('Hapus')} onPress={() => onRemove(i)} style={{ width: 32, height: 40, alignItems: 'center', justifyContent: 'center' }}>
+        <Trash2 size={16} color={c.muted} />
+      </Pressable>
+    </View>
+  );
+});
+
 export default function History() {
   const c = useTheme();
   const { data, reload } = useFinance();
+  const language = useLanguage();
   const [filter, setFilter] = useState<Kind>('all');
   const [period, setPeriod] = useState<Period>('all');
   const [open, setOpen] = useState(false);
@@ -36,13 +53,13 @@ export default function History() {
 
   const walletName = (id?: string | null) => data?.wallets.find((w) => w.id === id)?.name ?? 'Tunai';
   const walletLabel = (id?: string | null) => trName(walletName(id));
-  const items: Item[] = data
+  const items = useMemo<Item[]>(() => data
     ? [
         ...data.txs.map((t): Item => ({ id: t.id, date: t.date, title: t.note || trName(t.category), sub: `${trName(t.category)} · ${walletLabel(t.wallet_id)}`, amount: t.amount, kind: t.type, remove: () => deleteTransaction(t.id) })),
         ...data.grabLogs.map((g): Item => ({ id: g.id, date: g.date, title: g.note || tr('Narik Grab'), sub: `${tr('Log Grab lama')} · ${trName('Tunai')}`, amount: g.total_profit, kind: 'income', remove: () => deleteGrabLog(g.id) })),
         ...data.transfers.map((t): Item => ({ id: t.id, date: t.date, title: tr('Transfer'), sub: `${walletLabel(t.from_wallet_id)} → ${walletLabel(t.to_wallet_id)}`, amount: t.amount, kind: 'transfer', remove: () => removeRow('transfers', t.id) })),
       ].sort((a, b) => b.date.localeCompare(a.date))
-    : [];
+    : [], [data, language]);
 
   const q = query.trim().toLowerCase();
   const from = periodStart(period);
@@ -51,12 +68,15 @@ export default function History() {
   const active = [PERIODS.find((p) => p.value === period), KINDS.find((k) => k.value === filter)].filter((x) => x && x.value !== 'all').map((x) => tr(x!.label));
   const sum = (kind: Kind) => shown.reduce((total, i) => (i.kind === kind ? total + i.amount : total), 0);
 
-  const remove = (item: Item) =>
+  // Fungsinya harus tetap sama antar-render supaya memo pada baris berguna.
+  const reloadRef = useRef(reload);
+  reloadRef.current = reload;
+  const remove = useCallback((item: Item) =>
     confirm(tr('Hapus transaksi?'), `${item.title} · ${rupiah(item.amount)}`, async () => {
       await item.remove();
-      await reload();
+      await reloadRef.current();
       flushToSupabase();
-    });
+    }), []);
 
   return (
     <Screen title={tr('Riwayat')} maxWidth={860}>
@@ -79,16 +99,7 @@ export default function History() {
                 <T muted size={12} bold>{i.date}</T>
               </View>
             )}
-            <View style={{ height: 58, flexDirection: 'row', alignItems: 'center', gap: 10, borderBottomWidth: 1, borderColor: `${c.muted}26` }}>
-              <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                <T numberOfLines={1}>{i.title}</T>
-                <T muted size={12} numberOfLines={1}>{i.sub}</T>
-              </View>
-              {i.kind === 'transfer' ? <T bold muted numberOfLines={1}>{rupiah(i.amount)}</T> : <Amount value={i.amount} up={i.kind === 'income'} sign />}
-              <Pressable accessibilityLabel={tr('Hapus')} onPress={() => remove(i)} style={{ width: 32, height: 40, alignItems: 'center', justifyContent: 'center' }}>
-                <Trash2 size={16} color={c.muted} />
-              </Pressable>
-            </View>
+            <HistoryRow item={i} onRemove={remove} />
           </View>
         ))}
         {shown.length === 0 && <Empty text={tr('Tidak ada transaksi.')} />}

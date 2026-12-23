@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useToast } from '../lib/toast';
 import { useFocusEffect } from '@react-navigation/native';
-import { getGrabLogsByUser, getSavingGoalsWithCurrentAmount, getSavingRecordsByUser, getTransactionsByUser, listRows } from './localDb';
+import { getDataVersion, getGrabLogsByUser, getSavingGoalsWithCurrentAmount, getSavingRecordsByUser, getTransactionsByUser, listRows } from './localDb';
 import { DEFAULT_WALLET_ID, walletBalances } from '../lib/finance';
+import { localDate } from '../lib/format';
 import type { Budget, Recurring, Transfer, Wallet } from '../types';
 
 const USER = 'default-user';
 
-export async function loadFinance() {
+async function readFinance() {
   const [txs, grabLogs, goals, records, custom, transfers, budgets, recurring] = await Promise.all([
     getTransactionsByUser(USER),
     getGrabLogsByUser(USER),
@@ -27,11 +28,21 @@ export async function loadFinance() {
   return { txs, grabLogs, goals, records, wallets, transfers, budgets, recurring, balances, balance, saved };
 }
 
-export type Finance = Awaited<ReturnType<typeof loadFinance>>;
+export type Finance = Awaited<ReturnType<typeof readFinance>>;
+
+let cache: { key: string; data: Finance } | null = null;
+
+/** Objek yang sama dikembalikan selama database tidak berubah, jadi layar tidak digambar ulang. */
+export async function loadFinance(): Promise<Finance> {
+  // Dibaca sebelum data, supaya tulisan yang masuk di tengah jalan tetap terbaca berikutnya.
+  const key = `${localDate()} ${await getDataVersion()}`; // tanggal ikut: "hari ini" berganti di tengah malam
+  if (cache?.key !== key) cache = { key, data: await readFinance() };
+  return cache.data;
+}
 
 /** Memuat ulang data setiap kali layar mendapat fokus. */
 export function useFinance() {
-  const [data, setData] = useState<Finance | null>(null);
+  const [data, setData] = useState<Finance | null>(cache?.data ?? null);
   const reload = useCallback(async () => {
     try {
       setData(await loadFinance());

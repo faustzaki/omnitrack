@@ -59,7 +59,8 @@ function Drift({ kind, children }: { kind: 'a' | 'b'; children: React.ReactNode 
       },
     [motion, kind],
   );
-  return <Animated.View style={[{ position: 'absolute', top: -40, right: -40, bottom: -40, left: -40 }, anim, motion && { animationPlayState: focused ? 'running' : 'paused' }]}>{children}</Animated.View>;
+  // Isinya diam, hanya digeser: di Android cukup digambar sekali ke tekstur GPU.
+  return <Animated.View renderToHardwareTextureAndroid={!!motion && focused} style={[{ position: 'absolute', top: -40, right: -40, bottom: -40, left: -40 }, anim, motion && { animationPlayState: focused ? 'running' : 'paused' }]}>{children}</Animated.View>;
 }
 
 const JITTER: CSSAnimationKeyframes = {
@@ -76,6 +77,7 @@ function LiveGrain({ opacity }: { opacity: number }) {
   const focused = useIsFocused();
   return (
     <Animated.View
+      renderToHardwareTextureAndroid={!!motion && focused}
       style={[
         { position: 'absolute', top: -30, right: -30, bottom: -30, left: -30 },
         motion && ({ animationName: JITTER, animationDuration: 900, animationIterationCount: 'infinite', animationTimingFunction: steps(1), animationPlayState: focused ? 'running' : 'paused' } as unknown as ViewStyle),

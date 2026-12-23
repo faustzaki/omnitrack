@@ -48,6 +48,12 @@ async function getDb(): Promise<SQLite.SQLiteDatabase> {
   }
 }
 
+/** Penanda perubahan: naik setiap ada baris ditambah, diubah, atau dihapus. */
+export async function getDataVersion(): Promise<number> {
+  const db = await getDb();
+  return (await db.getFirstAsync<{ n: number }>('SELECT total_changes() AS n'))!.n;
+}
+
 // ────────────────────────────────────────────────────────────
 // 1. initDB — Create tables
 // ────────────────────────────────────────────────────────────
