@@ -1,5 +1,5 @@
 // app/(tabs)/index.tsx
-import React, { useState, useCallback, useEffect, useRef } from 'react';
+import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { View, Text, StyleSheet, ScrollView, TextInput, TouchableOpacity, Animated, KeyboardAvoidingView, Platform, Modal } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Plus, CheckCircle2, Circle, TrendingUp, TrendingDown, Wallet, Bike, Trash2, Calendar, Banknote, Settings } from 'lucide-react-native';
@@ -19,7 +19,7 @@ import { GlassCard } from '../../src/modules/shared/GlassCard';
 import { BudgetAlert } from '../../src/modules/finance/BudgetAlert';
 import { WeeklyChart } from '../../src/modules/grab/WeeklyChart';
 import { toast } from '../../src/lib/toast';
-import { getTransactionsByUser, getGrabLogsByUser, getTasksByUser, insertTask, updateTaskStatus, deleteTask, updateTaskExpiresAt, getSavingGoalsByUser, getSavingRecordsByUser, insertSavingRecord, deleteSavingGoal } from '../../src/services/localDb';
+import { getTransactionTotals, getRecentTransactions, getGrabProfitTotal, getRecentGrabLogs, getGrabLogsSince, getTasksByUser, insertTask, updateTaskStatus, deleteTask, updateTaskExpiresAt, getSavingGoalsByUser, getSavingRecordsByUser, insertSavingRecord, deleteSavingGoal } from '../../src/services/localDb';
 import type { Transaction, GrabLog, TaskRow, SavingGoal, SavingRecord } from '../../src/types';
 import theme, { useThemeColors } from '../../src/constants/theme';
 import { OmniTrackLogo, OmniTrackTypo } from '../../src/modules/shared/BrandAssets';
@@ -86,28 +86,34 @@ const Skeleton = ({ width, height, borderRadius = theme.radius.md, style }: any)
   );
 };
 
-const AnimatedNumber = ({ value, style }: { value: number, style?: any }) => {
+const AnimatedNumber = React.memo(({ value, style }: { value: number, style?: any }) => {
   const [displayValue, setDisplayValue] = useState(0);
+  const displayRef = useRef(0);
 
   useEffect(() => {
+    const startValue = displayRef.current;
+    if (startValue === value) return;
+
     let startTimestamp: number | null = null;
-    const duration = 1200;
-    const startValue = displayValue;
+    let frame = 0;
+    const duration = 600;
 
     const step = (timestamp: number) => {
       if (!startTimestamp) startTimestamp = timestamp;
       const progress = Math.min((timestamp - startTimestamp) / duration, 1);
       const ease = progress === 1 ? 1 : 1 - Math.pow(2, -10 * progress);
-      setDisplayValue(Math.floor(startValue + (value - startValue) * ease));
+      displayRef.current = Math.floor(startValue + (value - startValue) * ease);
+      setDisplayValue(displayRef.current);
       if (progress < 1) {
-        requestAnimationFrame(step);
+        frame = requestAnimationFrame(step);
       }
     };
-    requestAnimationFrame(step);
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
   }, [value]);
 
   return <Text style={style}>Rp {displayValue.toLocaleString('id-ID')}</Text>;
-};
+});
 
 /**
  * Penanda sesi: animasi dashboard hanya berjalan sekali saat initial load.
@@ -119,7 +125,7 @@ export default function DashboardScreen() {
   const router = useRouter();
   const { userName, dailyTarget, setDailyTarget } = useSettingsStore();
   const colors = useThemeColors();
-  const styles = getStyles(colors);
+  const styles = useMemo(() => getStyles(colors), [colors]);
   const [isLoading, setIsLoading] = useState(true);
   const [shouldAnimate, setShouldAnimate] = useState(false);
   
@@ -182,20 +188,34 @@ export default function DashboardScreen() {
   const fetchDashboardData = useCallback(async () => {
     try {
 
-      let transactions: Transaction[] = [];
-      let grabLogs: GrabLog[] = [];
+      const todayStr = new Date().toISOString().substring(0, 10);
+      // Grafik paling jauh membandingkan 2 x 30 hari.
+      const chartSince = new Date(Date.now() - 61 * 86400000).toISOString().substring(0, 10);
+
+      let totals = { income: 0, expense: 0, todayExpense: 0 };
+      let recentTransactions: Transaction[] = [];
+      let grabProfit = 0;
+      let recentGrabLogs: GrabLog[] = [];
+      let chartLogs: GrabLog[] = [];
       let fetchedTasks: TaskRow[] = [];
       let fetchedSavingGoals: SavingGoal[] = [];
       let fetchedSavingRecords: SavingRecord[] = [];
 
       try {
-        transactions = await getTransactionsByUser('default-user');
+        [totals, recentTransactions] = await Promise.all([
+          getTransactionTotals('default-user', todayStr),
+          getRecentTransactions('default-user', 5),
+        ]);
       } catch (e) {
         console.error('Error fetching transactions:', e);
       }
 
       try {
-        grabLogs = await getGrabLogsByUser('default-user');
+        [grabProfit, recentGrabLogs, chartLogs] = await Promise.all([
+          getGrabProfitTotal('default-user'),
+          getRecentGrabLogs('default-user', 5),
+          getGrabLogsSince('default-user', chartSince),
+        ]);
       } catch (e) {
         console.error('Error fetching grab logs:', e);
       }
@@ -216,12 +236,17 @@ export default function DashboardScreen() {
       if (!isMounted.current) return;
 
       setTasks(fetchedTasks);
-      setGrabLogs(grabLogs);
+      setGrabLogs(chartLogs);
+
+      const goalsById = new Map(fetchedSavingGoals.map(g => [g.id, g]));
+      const amountByGoal = new Map<string, number>();
+      fetchedSavingRecords.forEach(r => {
+        amountByGoal.set(r.saving_goal_id, (amountByGoal.get(r.saving_goal_id) ?? 0) + r.amount);
+      });
 
       let sumSavings = 0;
       const goalsWithAmount = fetchedSavingGoals.map(goal => {
-        const goalRecords = fetchedSavingRecords.filter(r => r.saving_goal_id === goal.id);
-        const currentAmount = goalRecords.reduce((sum, r) => sum + r.amount, 0);
+        const currentAmount = amountByGoal.get(goal.id) ?? 0;
         sumSavings += currentAmount;
         return { ...goal, current_amount: currentAmount };
       });
@@ -230,19 +255,17 @@ export default function DashboardScreen() {
       setSavingRecords(fetchedSavingRecords);
 
       // Check for saving reminders (Daily & Weekly)
-      const todayStr = new Date().toISOString().substring(0, 10);
-      
       // Daily check
       const hasDailyGoal = fetchedSavingGoals.some(g => g.frequency === 'Harian' || g.frequency === 'Daily');
       const hasSavedDailyToday = fetchedSavingRecords.some(r => {
-        const goal = fetchedSavingGoals.find(g => g.id === r.saving_goal_id);
+        const goal = goalsById.get(r.saving_goal_id);
         return r.date === todayStr && (goal?.frequency === 'Harian' || goal?.frequency === 'Daily');
       });
       
       // Weekly check
       const hasWeeklyGoal = fetchedSavingGoals.some(g => g.frequency === 'Mingguan' || g.frequency === 'Weekly');
       const hasSavedWeeklyThisWeek = fetchedSavingRecords.some(r => {
-        const goal = fetchedSavingGoals.find(g => g.id === r.saving_goal_id);
+        const goal = goalsById.get(r.saving_goal_id);
         if (goal?.frequency === 'Mingguan' || goal?.frequency === 'Weekly') {
           const recordDate = new Date(r.date);
           const diffDays = (new Date().getTime() - recordDate.getTime()) / (1000 * 3600 * 24);
@@ -259,34 +282,15 @@ export default function DashboardScreen() {
         setSavingReminderMsg(null);
       }
 
-      let currentTotalIncome = 0;
-      let currentTotalExpense = 0;
-      let todayExpense = 0;
-
-      transactions.forEach(t => {
-        if (t.type === 'income') currentTotalIncome += t.amount;
-        if (t.type === 'expense') {
-          currentTotalExpense += t.amount;
-          if (t.date === todayStr) {
-            todayExpense += t.amount;
-          }
-        }
-      });
-
-      let currentTotalGrabProfit = 0;
-      grabLogs.forEach(g => {
-        currentTotalGrabProfit += g.total_profit;
-      });
-
-      setSaldoBersih(currentTotalIncome - currentTotalExpense + currentTotalGrabProfit - sumSavings);
-      setDailyExpense(todayExpense);
-      setTotalIncome(currentTotalIncome);
-      setTotalExpense(currentTotalExpense);
-      setTotalGrabProfit(currentTotalGrabProfit);
+      setSaldoBersih(totals.income - totals.expense + grabProfit - sumSavings);
+      setDailyExpense(totals.todayExpense);
+      setTotalIncome(totals.income);
+      setTotalExpense(totals.expense);
+      setTotalGrabProfit(grabProfit);
 
       // Combine for recent activity
       const savingActivityMap = fetchedSavingRecords.map(r => {
-        const goal = fetchedSavingGoals.find(g => g.id === r.saving_goal_id);
+        const goal = goalsById.get(r.saving_goal_id);
         return {
           type: 'saving' as const,
           data: { ...r, goal_title: goal ? goal.title : 'Tabungan' }
@@ -294,8 +298,8 @@ export default function DashboardScreen() {
       });
 
       const activities: ActivityItem[] = [
-        ...transactions.map(t => ({ type: 'transaction' as const, data: t })),
-        ...grabLogs.map(g => ({ type: 'grab' as const, data: g })),
+        ...recentTransactions.map(t => ({ type: 'transaction' as const, data: t })),
+        ...recentGrabLogs.map(g => ({ type: 'grab' as const, data: g })),
         ...savingActivityMap
       ];
 

@@ -151,6 +151,11 @@ export async function initDB(): Promise<void> {
         sync_action    TEXT DEFAULT 'INSERT',
         created_at     TEXT DEFAULT (datetime('now'))
       );
+
+      CREATE INDEX IF NOT EXISTS idx_transactions_user_date ON transactions (user_id, date DESC, created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_transactions_user_created ON transactions (user_id, created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_grab_logs_user_date ON grab_logs (user_id, date DESC, created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_grab_logs_user_created ON grab_logs (user_id, created_at DESC);
     `);
 
     // Migration for existing tables
@@ -249,6 +254,31 @@ export async function deleteTransaction(id: string): Promise<void> {
   }
 }
 
+/** Totals for the dashboard, computed by SQLite so rows never reach JS. */
+export async function getTransactionTotals(
+  userId: string,
+  today: string,
+): Promise<{ income: number; expense: number; todayExpense: number }> {
+  const db = await getDb();
+  const row = await db.getFirstAsync<{ income: number; expense: number; todayExpense: number }>(
+    `SELECT
+       COALESCE(SUM(CASE WHEN type = 'income' THEN amount END), 0) AS income,
+       COALESCE(SUM(CASE WHEN type = 'expense' THEN amount END), 0) AS expense,
+       COALESCE(SUM(CASE WHEN type = 'expense' AND date = ? THEN amount END), 0) AS todayExpense
+     FROM transactions WHERE user_id = ? AND sync_action != 'DELETE'`,
+    [today, userId],
+  );
+  return row ?? { income: 0, expense: 0, todayExpense: 0 };
+}
+
+export async function getRecentTransactions(userId: string, limit: number): Promise<Transaction[]> {
+  const db = await getDb();
+  return db.getAllAsync<Transaction>(
+    `SELECT * FROM transactions WHERE user_id = ? AND sync_action != 'DELETE' ORDER BY created_at DESC LIMIT ?`,
+    [userId, limit],
+  );
+}
+
 // ────────────────────────────────────────────────────────────
 // 3. CRUD — Grab Logs
 // ────────────────────────────────────────────────────────────
@@ -327,6 +357,31 @@ export async function deleteGrabLog(id: string): Promise<void> {
       error instanceof Error ? error.message : 'Unknown delete error';
     throw new Error(`[localDb] deleteGrabLog failed: ${message}`);
   }
+}
+
+export async function getGrabProfitTotal(userId: string): Promise<number> {
+  const db = await getDb();
+  const row = await db.getFirstAsync<{ total: number }>(
+    `SELECT COALESCE(SUM(total_profit), 0) AS total FROM grab_logs WHERE user_id = ? AND sync_action != 'DELETE'`,
+    [userId],
+  );
+  return row?.total ?? 0;
+}
+
+export async function getRecentGrabLogs(userId: string, limit: number): Promise<GrabLog[]> {
+  const db = await getDb();
+  return db.getAllAsync<GrabLog>(
+    `SELECT * FROM grab_logs WHERE user_id = ? AND sync_action != 'DELETE' ORDER BY created_at DESC LIMIT ?`,
+    [userId, limit],
+  );
+}
+
+export async function getGrabLogsSince(userId: string, sinceDate: string): Promise<GrabLog[]> {
+  const db = await getDb();
+  return db.getAllAsync<GrabLog>(
+    `SELECT * FROM grab_logs WHERE user_id = ? AND date >= ? AND sync_action != 'DELETE' ORDER BY date DESC, created_at DESC`,
+    [userId, sinceDate],
+  );
 }
 
 // ────────────────────────────────────────────────────────────

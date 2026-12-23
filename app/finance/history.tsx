@@ -6,7 +6,6 @@ import { SegmentedControl } from '../../src/modules/shared/SegmentedControl';
 import { getTransactionsByUser, getGrabLogsByUser, getSavingRecordsByUser, getSavingGoalsByUser } from '../../src/services/localDb';
 import { Transaction, GrabLog, SavingRecord } from '../../src/types';
 import { Wallet, TrendingUp, TrendingDown, Bike, Banknote } from 'lucide-react-native';
-import { GlassCard } from '../../src/modules/shared/GlassCard';
 import { ScreenGradient } from '../../src/modules/shared/ScreenGradient';
 
 type ActivityItem = 
@@ -84,7 +83,9 @@ const ActivityCard = React.memo(({ activity }: { activity: ActivityItem }) => {
   }
 
   return (
-    <GlassCard className={`mb-3 p-4 rounded-3xl border ${borderColor}`}>
+    // View biasa: BlurView di tiap baris membuat scroll patah-patah.
+    <View className={`mb-3 p-4 rounded-3xl border bg-glass ${borderColor}`}>
+      <View className="p-4">
       <View className="flex-row items-center">
         <View className={`w-10 h-10 rounded-full items-center justify-center mr-3 ${bgColor}`}>
           <Icon color={color} size={18} />
@@ -112,7 +113,8 @@ const ActivityCard = React.memo(({ activity }: { activity: ActivityItem }) => {
           {isExpense ? '-' : (isSaving ? '-' : '+')}Rp {amount.toLocaleString('id-ID')}
         </Text>
       </View>
-    </GlassCard>
+      </View>
+    </View>
   );
 });
 
@@ -129,11 +131,11 @@ export default function HistoryScreen() {
       const fetchedSavingGoals = await getSavingGoalsByUser('default-user');
       const fetchedSavingRecords = await getSavingRecordsByUser('default-user');
 
+      const goalTitles = new Map(fetchedSavingGoals.map(g => [g.id, g.title]));
       const savingActivityMap = fetchedSavingRecords.map(r => {
-        const goal = fetchedSavingGoals.find(g => g.id === r.saving_goal_id);
         return {
           type: 'saving' as const,
-          data: { ...r, goal_title: goal ? goal.title : 'Tabungan' }
+          data: { ...r, goal_title: goalTitles.get(r.saving_goal_id) ?? 'Tabungan' }
         };
       });
 
@@ -164,25 +166,17 @@ export default function HistoryScreen() {
   );
 
   const filteredActivities = useMemo(() => {
-    return activities.filter(activity => {
-      const activityDate = new Date(activity.data.created_at || activity.data.date);
-      const now = new Date();
-      
-      if (timeFilter === '1 Minggu') {
-        const limit = new Date();
-        limit.setDate(now.getDate() - 7);
-        return activityDate >= limit;
-      } else {
-        const limit = new Date();
-        limit.setDate(now.getDate() - 30);
-        return activityDate >= limit;
-      }
-    });
+    const limit = new Date();
+    limit.setDate(limit.getDate() - (timeFilter === '1 Minggu' ? 7 : 30));
+    return activities.filter(
+      activity => new Date(activity.data.created_at || activity.data.date) >= limit
+    );
   }, [activities, timeFilter]);
 
   const groupedActivities = useMemo(() => {
     const groups: { title: string, data: ActivityItem[] }[] = [];
     
+    const groupsByTitle = new Map<string, ActivityItem[]>();
     filteredActivities.forEach(activity => {
       const dateStr = activity.data.created_at || activity.data.date;
       const date = new Date(dateStr);
@@ -200,11 +194,13 @@ export default function HistoryScreen() {
         title = `${date.getDate()} ${months[date.getMonth()]} ${date.getFullYear()}`;
       }
       
-      const existingGroup = groups.find(g => g.title === title);
-      if (existingGroup) {
-        existingGroup.data.push(activity);
+      const existing = groupsByTitle.get(title);
+      if (existing) {
+        existing.push(activity);
       } else {
-        groups.push({ title, data: [activity] });
+        const data = [activity];
+        groupsByTitle.set(title, data);
+        groups.push({ title, data });
       }
     });
     

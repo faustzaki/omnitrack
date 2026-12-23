@@ -1,19 +1,53 @@
-import React, { useState, useCallback } from 'react';
-import { View, StyleSheet, ScrollView, KeyboardAvoidingView, Platform, Text, TouchableOpacity } from 'react-native';
+import React, { useState, useCallback, useMemo } from 'react';
+import { View, StyleSheet, FlatList, KeyboardAvoidingView, Platform, Text } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Stack, useFocusEffect } from 'expo-router';
 import { GrabLogForm } from '../../src/modules/grab/GrabLogForm';
 import { SegmentedControl } from '../../src/modules/shared/SegmentedControl';
-import { useThemeColors } from '../../src/constants/theme';
+import { useThemeColors, COLORS } from '../../src/constants/theme';
 import { ScreenGradient } from '../../src/modules/shared/ScreenGradient';
 import { getGrabLogsByUser } from '../../src/services/localDb';
 import { GrabLog } from '../../src/types';
 import { Bike } from 'lucide-react-native';
 
-export default function GrabLogScreen() {
+const GrabLogRow = React.memo(({ log }: { log: GrabLog }) => {
   const colors = useThemeColors();
   const isDark = true;
-  const styles = getStyles(colors);
+  const styles = rowStyles;
+  const color = colors.GRAY;
+
+  return (
+    <View
+      style={[
+        styles.itemCard,
+        {
+          backgroundColor: isDark ? '#1C1C1E' : '#FFFFFF',
+          borderColor: isDark ? '#2C2C2E' : '#E5E5EA',
+        }
+      ]}
+    >
+      <View style={styles.itemRow}>
+        <View style={[styles.iconContainer, { backgroundColor: `${color}20` }]}>
+          <Bike color={color} size={18} />
+        </View>
+        <View style={styles.itemDetails}>
+          <Text style={styles.itemTitle}>Grab Session</Text>
+          {log.note ? <Text style={styles.itemNote}>{log.note}</Text> : null}
+          <Text style={styles.itemDate}>{log.date}</Text>
+        </View>
+        <View style={{ alignItems: 'flex-end' }}>
+          <Text style={[styles.itemAmount, { color: colors.GREEN }]}>
+            +Rp {log.total_profit.toLocaleString('id-ID')}
+          </Text>
+          <Text style={styles.subAmount}>Net: Rp {log.net_income.toLocaleString('id-ID')}</Text>
+        </View>
+      </View>
+    </View>
+  );
+});
+
+export default function GrabLogScreen() {
+  const styles = rowStyles;
   const insets = useSafeAreaInsets();
   
   const [timeFilter, setTimeFilter] = useState('1 Minggu');
@@ -34,20 +68,11 @@ export default function GrabLogScreen() {
     }, [fetchGrabLogs])
   );
 
-  const filteredLogs = grabLogs.filter(log => {
-    const logDate = new Date(log.date);
-    const now = new Date();
-    
-    if (timeFilter === '1 Minggu') {
-      const limit = new Date();
-      limit.setDate(now.getDate() - 7);
-      return logDate >= limit;
-    } else {
-      const limit = new Date();
-      limit.setDate(now.getDate() - 30);
-      return logDate >= limit;
-    }
-  });
+  const filteredLogs = useMemo(() => {
+    const limit = new Date();
+    limit.setDate(limit.getDate() - (timeFilter === '1 Minggu' ? 7 : 30));
+    return grabLogs.filter(item => new Date(item.date) >= limit);
+  }, [grabLogs, timeFilter]);
 
   return (
     <ScreenGradient style={styles.container}>
@@ -62,60 +87,35 @@ export default function GrabLogScreen() {
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={{ flex: 1 }}
       >
-        <ScrollView contentContainerStyle={styles.scroll}>
-          <GrabLogForm onSuccess={fetchGrabLogs} />
-          
-          <View style={styles.historySection}>
-            <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>Riwayat Log Grab</Text>
-              <View style={{ width: 160 }}>
-                <SegmentedControl
-                  options={['1 Minggu', '1 Bulan']}
-                  selectedValue={timeFilter}
-                  onValueChange={setTimeFilter}
-                />
-              </View>
-            </View>
+        <FlatList
+          data={filteredLogs}
+          keyExtractor={(item) => item.id}
+          renderItem={({ item }) => <GrabLogRow log={item} />}
+          contentContainerStyle={styles.scroll}
+          keyboardShouldPersistTaps="handled"
+          initialNumToRender={8}
+          maxToRenderPerBatch={8}
+          windowSize={5}
+          ListHeaderComponent={
+            <>
+              <GrabLogForm onSuccess={fetchGrabLogs} />
 
-            {filteredLogs.length === 0 ? (
-              <Text style={styles.emptyText}>Tidak ada log dalam periode ini</Text>
-            ) : (
-              filteredLogs.map((log) => {
-                const color = colors.GRAY;
-                
-                return (
-                  <View 
-                    key={log.id} 
-                    style={[
-                      styles.itemCard,
-                      { 
-                        backgroundColor: isDark ? '#1C1C1E' : '#FFFFFF',
-                        borderColor: isDark ? '#2C2C2E' : '#E5E5EA',
-                      }
-                    ]}
-                  >
-                    <View style={styles.itemRow}>
-                      <View style={[styles.iconContainer, { backgroundColor: `${color}20` }]}>
-                        <Bike color={color} size={18} />
-                      </View>
-                      <View style={styles.itemDetails}>
-                        <Text style={styles.itemTitle}>Grab Session</Text>
-                        {log.note ? <Text style={styles.itemNote}>{log.note}</Text> : null}
-                        <Text style={styles.itemDate}>{log.date}</Text>
-                      </View>
-                      <View style={{ alignItems: 'flex-end' }}>
-                        <Text style={[styles.itemAmount, { color: colors.GREEN }]}>
-                          +Rp {log.total_profit.toLocaleString('id-ID')}
-                        </Text>
-                        <Text style={styles.subAmount}>Net: Rp {log.net_income.toLocaleString('id-ID')}</Text>
-                      </View>
-                    </View>
+              <View style={styles.historySection}>
+                <View style={styles.sectionHeader}>
+                  <Text style={styles.sectionTitle}>Riwayat Log Grab</Text>
+                  <View style={{ width: 160 }}>
+                    <SegmentedControl
+                      options={['1 Minggu', '1 Bulan']}
+                      selectedValue={timeFilter}
+                      onValueChange={setTimeFilter}
+                    />
                   </View>
-                );
-              })
-            )}
-          </View>
-        </ScrollView>
+                </View>
+              </View>
+            </>
+          }
+          ListEmptyComponent={<Text style={styles.emptyText}>Tidak ada log dalam periode ini</Text>}
+        />
       </KeyboardAvoidingView>
     </ScreenGradient>
   );
@@ -199,3 +199,5 @@ const getStyles = (colors: any) => StyleSheet.create({
     marginTop: 2,
   },
 });
+
+const rowStyles = getStyles(COLORS);

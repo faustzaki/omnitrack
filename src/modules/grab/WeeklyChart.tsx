@@ -18,11 +18,43 @@ if (Platform.OS === 'android') {
 
 const AnimatedTextInput = Animated.createAnimatedComponent(TextInput);
 
-export const WeeklyChart = ({ logs }: { logs: GrabLog[] }) => {
+/** Teks bergantian dipisah supaya timer-nya tidak merender ulang grafik. */
+const TrendCarousel = ({ messages, isTrendUp }: { messages: string[], isTrendUp: boolean }) => {
+  const [tick, setTick] = useState(0);
+  const index = tick % messages.length;
+
+  React.useEffect(() => {
+    const interval = setInterval(() => setTick((prev) => prev + 1), 3000);
+    return () => clearInterval(interval);
+  }, []);
+
+  return (
+    <AnimatePresence exitBeforeEnter>
+      <MotiView
+        key={index}
+        from={{ opacity: 0, translateY: 10 }}
+        animate={{ opacity: 1, translateY: 0 }}
+        exit={{ opacity: 0, translateY: -10 }}
+        transition={{ type: 'timing', duration: 300 }}
+      >
+        <Text
+          className={`text-sm font-semibold ${
+            index === 0
+              ? (isTrendUp ? 'text-accent-green' : 'text-red-500')
+              : 'text-primary'
+          }`}
+        >
+          {messages[index]}
+        </Text>
+      </MotiView>
+    </AnimatePresence>
+  );
+};
+
+export const WeeklyChart = React.memo(({ logs }: { logs: GrabLog[] }) => {
   const [range, setRange] = useState(7);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [isHistoryModalVisible, setIsHistoryModalVisible] = useState(false);
-  const [currentMsgIndex, setCurrentMsgIndex] = useState(0);
 
   const { state, isActive } = useChartPressState({ x: "", y: { profit: 0 } });
 
@@ -55,12 +87,18 @@ export const WeeklyChart = ({ logs }: { logs: GrabLog[] }) => {
   const { chartData, filteredLogs } = React.useMemo(() => {
     const data: { day: string, profit: number, rawDate: string }[] = [];
     const logsOut: GrabLog[] = [];
+    const logsByDate = new Map<string, GrabLog[]>();
+    logs.forEach((l) => {
+      const list = logsByDate.get(l.date);
+      if (list) list.push(l);
+      else logsByDate.set(l.date, [l]);
+    });
     for (let i = range - 1; i >= 0; i--) {
       const d = new Date(today);
       d.setDate(today.getDate() - i);
       const dateStr = d.toISOString().substring(0, 10);
       
-      const logsForDay = logs.filter((l) => l.date === dateStr);
+      const logsForDay = logsByDate.get(dateStr) ?? [];
       const dayProfit = logsForDay.reduce((sum, l) => sum + l.total_profit, 0);
       
       if (logsForDay.length > 0) {
@@ -101,12 +139,12 @@ export const WeeklyChart = ({ logs }: { logs: GrabLog[] }) => {
     }
   });
 
+  const startPrev = new Date(today);
+  startPrev.setDate(today.getDate() - (range * 2) + 1);
+  const endPrev = new Date(today);
+  endPrev.setDate(today.getDate() - range);
   const prevPeriodLogs = logs.filter(l => {
     const logDate = new Date(l.date);
-    const startPrev = new Date(today);
-    startPrev.setDate(today.getDate() - (range * 2) + 1);
-    const endPrev = new Date(today);
-    endPrev.setDate(today.getDate() - range);
     return logDate >= startPrev && logDate <= endPrev;
   });
   const prevPeriodTotal = prevPeriodLogs.reduce((sum, l) => sum + l.total_profit, 0);
@@ -131,13 +169,6 @@ export const WeeklyChart = ({ logs }: { logs: GrabLog[] }) => {
   if (bestDayProfit > 0) {
     carouselMessages.push(`Terbaik (${bestDayName}): Rp ${bestDayProfit.toLocaleString('id-ID')}`);
   }
-
-  React.useEffect(() => {
-    const interval = setInterval(() => {
-      setCurrentMsgIndex((prev) => (prev + 1) % carouselMessages.length);
-    }, 3000);
-    return () => clearInterval(interval);
-  }, [carouselMessages.length]);
 
   const animatedDateProps = useAnimatedProps(() => {
     if (!state.x.value.value) return { text: 'Hari', value: 'Hari' } as any;
@@ -272,25 +303,7 @@ export const WeeklyChart = ({ logs }: { logs: GrabLog[] }) => {
                   <TrendingDown color="#FF3B30" size={18} className="mr-4" />
                 )}
                 <View className="justify-center h-full ml-3">
-                  <AnimatePresence exitBeforeEnter>
-                    <MotiView
-                      key={currentMsgIndex}
-                      from={{ opacity: 0, translateY: 10 }}
-                      animate={{ opacity: 1, translateY: 0 }}
-                      exit={{ opacity: 0, translateY: -10 }}
-                      transition={{ type: 'timing', duration: 300 }}
-                    >
-                      <Text 
-                        className={`text-sm font-semibold ${
-                          currentMsgIndex === 0 
-                            ? (isTrendUp ? 'text-accent-green' : 'text-red-500')
-                            : 'text-primary'
-                        }`}
-                      >
-                        {carouselMessages[currentMsgIndex]}
-                      </Text>
-                    </MotiView>
-                  </AnimatePresence>
+                  <TrendCarousel messages={carouselMessages} isTrendUp={isTrendUp} />
                 </View>
               </MotiView>
             </ScrollView>
@@ -417,4 +430,4 @@ export const WeeklyChart = ({ logs }: { logs: GrabLog[] }) => {
       </Modal>
     </View>
   );
-};
+});
