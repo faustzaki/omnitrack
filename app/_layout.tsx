@@ -13,6 +13,7 @@ import { SpaceGrotesk_500Medium } from '@expo-google-fonts/space-grotesk/500Medi
 import { SpaceGrotesk_700Bold } from '@expo-google-fonts/space-grotesk/700Bold';
 import { Fraunces_600SemiBold } from '@expo-google-fonts/fraunces/600SemiBold';
 import { ArchivoBlack_400Regular } from '@expo-google-fonts/archivo-black/400Regular';
+import { Newsreader_500Medium } from '@expo-google-fonts/newsreader/500Medium';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
@@ -22,6 +23,7 @@ import { View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import * as Notifications from 'expo-notifications';
 import { initDB } from '../src/services/localDb';
+import { checkOnLaunch } from '../src/services/appUpdate';
 import { useAutoSync } from '../src/services/syncQueue';
 import { loadFinance } from '../src/services/financeData';
 import { syncRecurringReminders, syncSavingReminders } from '../src/services/notificationService';
@@ -35,6 +37,7 @@ import { ToastHost } from '../src/modules/ui/ToastHost';
 import { ConfirmHost } from '../src/modules/ui/ConfirmHost';
 import { WebScrollbar } from '../src/modules/ui/WebScrollbar';
 import { useSettingsStore } from '../src/stores/settingsStore';
+import { tr } from '../src/lib/i18n';
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -63,6 +66,7 @@ export default function RootLayout() {
     Grotesk: SpaceGrotesk_400Regular,
     Grotesk_Medium: SpaceGrotesk_500Medium,
     Grotesk_Bold: SpaceGrotesk_700Bold,
+    Newsreader: Newsreader_500Medium,
     Fraunces: Fraunces_600SemiBold,
     Archivo: ArchivoBlack_400Regular,
   });
@@ -76,6 +80,7 @@ export default function RootLayout() {
     Promise.all([initDB(), useSettingsStore.persist.rehydrate()])
       .then(async () => {
         setReady(true);
+        checkOnLaunch();
         // Jadwalkan ulang pengingat setelah tabel siap.
         await syncSavingReminders();
         await syncRecurringReminders((await loadFinance()).recurring);
@@ -90,8 +95,8 @@ export default function RootLayout() {
     () =>
       NetInfo.addEventListener((state) => {
         const offline = state.isConnected === false;
-        if (offline && !wasOffline.current) toast.info('Mode offline: data disimpan di HP.');
-        else if (!offline && wasOffline.current) toast.success('Kembali online.');
+        if (offline && !wasOffline.current) toast.info(tr('Mode offline: data disimpan di HP.'));
+        else if (!offline && wasOffline.current) toast.success(tr('Kembali online.'));
         wasOffline.current = offline;
       }),
     [],

@@ -5,6 +5,7 @@ import { ChartColumn, Home, List, PiggyBank, Repeat, Settings, Chat, Target, Wal
 import { useTheme } from '../../constants/theme';
 import { Press } from '../ui/motion';
 import { Logo } from '../ui/Logo';
+import { tr } from '../../lib/i18n';
 
 const MAIN = [
   { label: 'Beranda', icon: Home, path: '/' },
@@ -32,7 +33,7 @@ function NavItem({ item, active, onPress }: { item: Item; active: boolean; onPre
     <View style={{ zIndex: hover ? 2 : 0 }}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={item.label}
+        accessibilityLabel={tr(item.label)}
         accessibilityState={{ selected: active }}
         onPress={onPress}
         onHoverIn={() => setHover(true)}
@@ -43,7 +44,7 @@ function NavItem({ item, active, onPress }: { item: Item; active: boolean; onPre
       </Pressable>
       {hover && (
         <View style={{ position: 'absolute', left: 52, top: 8, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, backgroundColor: c.text, pointerEvents: 'none' }}>
-          <Text numberOfLines={1} style={{ color: c.card, fontSize: 12, fontFamily: c.font.medium, width: 'auto', whiteSpace: 'nowrap' } as object}>{item.label}</Text>
+          <Text numberOfLines={1} style={{ color: c.card, fontSize: 12, fontFamily: c.font.medium, width: 'auto', whiteSpace: 'nowrap' } as object}>{tr(item.label)}</Text>
         </View>
       )}
     </View>
@@ -64,7 +65,7 @@ export const SideNav = () => {
         <Logo size={28} />
       </View>
       <View style={{ marginBottom: 8 }}>
-        <Press accessibilityLabel="Catat transaksi" onPress={() => go('/finance/transaction')} style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: c.primary, borderWidth: c.shadow ? c.borderWidth : 0, borderColor: c.border }}>
+        <Press accessibilityLabel={tr('Catat transaksi')} onPress={() => go('/finance/transaction')} style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: c.primary, borderWidth: c.shadow ? c.borderWidth : 0, borderColor: c.border }}>
           <Plus size={22} color={c.onPrimary} strokeWidth={2.2} />
         </Press>
       </View>

@@ -1,7 +1,7 @@
-import { Platform } from 'react-native';
-import * as SecureStore from 'expo-secure-store';
 import { create } from 'zustand';
 import { HttpError, retryWithBackoff } from './networkUtils';
+import { tr } from '../lib/i18n';
+import { readSecret, writeSecret } from '../lib/secret';
 
 // Satu pintu ke Gemini: penyimpanan API key, pemanggilan, dan pesan galatnya.
 
@@ -18,35 +18,27 @@ let loading: Promise<void> | null = null;
 /** Membaca key tersimpan, cukup sekali. Di HP disimpan terenkripsi, di web memakai localStorage. */
 export function loadApiKey(): Promise<void> {
   loading ??= (async () => {
-    try {
-      const saved = Platform.OS === 'web' ? localStorage.getItem(STORE_KEY) : await SecureStore.getItemAsync(STORE_KEY);
-      if (saved) useApiKey.setState({ key: saved });
-    } catch {
-      // Belum ada key tersimpan.
-    }
+    const saved = await readSecret(STORE_KEY);
+    if (saved) useApiKey.setState({ key: saved });
   })();
   return loading;
 }
 
 export async function saveApiKey(key: string): Promise<void> {
-  if (Platform.OS === 'web') {
-    if (key) localStorage.setItem(STORE_KEY, key);
-    else localStorage.removeItem(STORE_KEY);
-  } else if (key) await SecureStore.setItemAsync(STORE_KEY, key);
-  else await SecureStore.deleteItemAsync(STORE_KEY);
+  await writeSecret(STORE_KEY, key);
   useApiKey.setState({ key });
 }
 
 export const hasBuiltInKey = !!ENV_KEY;
 
 function explain(status: number, body: string): string {
-  if (/API_KEY_INVALID|API key not valid/i.test(body) || status === 401) return 'API key tidak valid. Periksa lagi di Pengaturan, bagian Asisten AI.';
-  if (status === 402) return 'Saldo Gemini untuk key ini habis. Isi saldo di AI Studio atau pakai key lain di Pengaturan.';
-  if (status === 403) return 'API key ini tidak punya izin memakai Gemini.';
-  if (status === 404) return `Model ${MODEL} tidak tersedia untuk key ini.`;
-  if (status === 429) return 'Kuota key ini sedang habis. Tunggu sebentar atau pakai key lain.';
-  if (status === 400) return 'Permintaan ditolak Gemini. Coba tulis ulang pesannya.';
-  return `Gemini sedang bermasalah (${status}). Coba lagi.`;
+  if (/API_KEY_INVALID|API key not valid/i.test(body) || status === 401) return tr('API key tidak valid. Periksa lagi di Pengaturan, bagian Asisten AI.');
+  if (status === 402) return tr('Saldo Gemini untuk key ini habis. Isi saldo di AI Studio atau pakai key lain di Pengaturan.');
+  if (status === 403) return tr('API key ini tidak punya izin memakai Gemini.');
+  if (status === 404) return tr('Model {0} tidak tersedia untuk key ini.', MODEL);
+  if (status === 429) return tr('Kuota key ini sedang habis. Tunggu sebentar atau pakai key lain.');
+  if (status === 400) return tr('Permintaan ditolak Gemini. Coba tulis ulang pesannya.');
+  return tr('Gemini sedang bermasalah ({0}). Coba lagi.', status);
 }
 
 export type GeminiPart = {
@@ -63,7 +55,7 @@ async function request(key: string, body: object, signal?: AbortSignal): Promise
   if (!res.ok) throw new HttpError(explain(res.status, await res.text().catch(() => '')), res.status);
   const data = await res.json();
   const content = data.candidates?.[0]?.content;
-  if (!content?.parts?.length) throw new Error('Gemini tidak memberi jawaban. Coba tulis ulang pesannya.');
+  if (!content?.parts?.length) throw new Error(tr('Gemini tidak memberi jawaban. Coba tulis ulang pesannya.'));
   return content;
 }
 
@@ -71,7 +63,7 @@ async function request(key: string, body: object, signal?: AbortSignal): Promise
 export async function callGemini(body: object): Promise<GeminiContent> {
   await loadApiKey();
   const key = useApiKey.getState().key || ENV_KEY;
-  if (!key) throw new Error('Belum ada API key. Isi di Pengaturan, bagian Asisten AI.');
+  if (!key) throw new Error(tr('Belum ada API key. Isi di Pengaturan, bagian Asisten AI.'));
   return retryWithBackoff(() => request(key, body), { maxRetries: 2, initialDelayMs: 2000, retryOnStatus: [503] });
 }
 
@@ -84,20 +76,20 @@ export type KeyCheck = { status: 'ok' | 'limited' | 'bad' | 'offline'; message: 
 export async function checkApiKey(typed: string): Promise<KeyCheck> {
   await loadApiKey();
   const key = typed || useApiKey.getState().key || ENV_KEY;
-  if (!key) return { status: 'bad', message: 'Belum ada API key untuk dicek.' };
-  if (!/^[\x21-\x7e]{20,}$/.test(key)) return { status: 'bad', message: 'Bentuk API key tidak benar. Salin ulang dari AI Studio.' };
+  if (!key) return { status: 'bad', message: tr('Belum ada API key untuk dicek.') };
+  if (!/^[\x21-\x7e]{20,}$/.test(key)) return { status: 'bad', message: tr('Bentuk API key tidak benar. Salin ulang dari AI Studio.') };
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), 20000);
   try {
     await request(key, { contents: [{ role: 'user', parts: [{ text: 'Balas satu kata: siap' }] }] }, abort.signal);
-    return { status: 'ok', message: `Key aktif dan bisa dipakai chat (${MODEL}).` };
+    return { status: 'ok', message: tr('Key aktif dan bisa dipakai chat ({0}).', MODEL) };
   } catch (error) {
     if (error instanceof HttpError) {
       // Key dikenali, hanya saldo, kuota, atau layanannya yang bermasalah.
       const limited = error.status === 402 || error.status === 429 || error.status >= 500;
       return { status: limited ? 'limited' : 'bad', message: error.message };
     }
-    return { status: 'offline', message: 'Tidak bisa menghubungi Gemini. Periksa koneksi internet.' };
+    return { status: 'offline', message: tr('Tidak bisa menghubungi Gemini. Periksa koneksi internet.') };
   } finally {
     clearTimeout(timer);
   }

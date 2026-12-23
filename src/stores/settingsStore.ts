@@ -3,8 +3,10 @@ import { persist, createJSONStorage } from 'zustand/middleware';
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 import type { ThemeId } from '../constants/theme';
+import type { Language } from '../lib/i18n';
 
 interface SettingsState {
+  language: Language;
   loadingAnimation: boolean;
   userName: string;
   customLogo: string | null;
@@ -18,11 +20,14 @@ interface SettingsState {
   hideBalance: boolean;
   /** Id notifikasi yang sudah dibaca. */
   readNotifs: string[];
+  /** Versi APK terakhir yang sudah ditawarkan. */
+  offeredVersion: string;
   autoAdvice: boolean;
   dailyTarget: number;
   grabTarget: number;
   hapticEnabled: boolean;
   aiPersonality: 'bijak' | 'galak' | 'sarkastik' | 'curhat';
+  setLanguage: (language: Language) => void;
   setLoadingAnimation: (enabled: boolean) => void;
   setUserName: (name: string) => void;
   setCustomLogo: (logo: string | null) => void;
@@ -33,6 +38,7 @@ interface SettingsState {
   setChatSession: (id: string) => void;
   setHideBalance: (hide: boolean) => void;
   markRead: (ids: string[]) => void;
+  setOfferedVersion: (version: string) => void;
   setAutoAdvice: (enabled: boolean) => void;
   setDailyTarget: (target: number) => void;
   setGrabTarget: (target: number) => void;
@@ -79,6 +85,7 @@ const secureStorage = {
 export const useSettingsStore = create<SettingsState>()(
   persist(
     (set) => ({
+      language: 'id',
       loadingAnimation: true,
       userName: '',
       customLogo: null,
@@ -89,11 +96,13 @@ export const useSettingsStore = create<SettingsState>()(
       chatSession: 'default',
       hideBalance: false,
       readNotifs: [],
+      offeredVersion: '',
       autoAdvice: true,
       dailyTarget: 100000,
       grabTarget: 150000,
       hapticEnabled: true,
       aiPersonality: 'bijak',
+      setLanguage: (language) => set({ language }),
       setLoadingAnimation: (loadingAnimation) => set({ loadingAnimation }),
       setUserName: (userName) => set({ userName }),
       setCustomLogo: (customLogo) => set({ customLogo }),
@@ -105,6 +114,7 @@ export const useSettingsStore = create<SettingsState>()(
       setHideBalance: (hideBalance) => set({ hideBalance }),
       // Dibatasi karena SecureStore hanya muat data kecil.
       markRead: (ids) => set((s) => ({ readNotifs: [...new Set([...ids, ...s.readNotifs])].slice(0, 40) })),
+      setOfferedVersion: (offeredVersion) => set({ offeredVersion }),
       setAutoAdvice: (autoAdvice) => set({ autoAdvice }),
       setDailyTarget: (dailyTarget) => set({ dailyTarget }),
       setGrabTarget: (grabTarget) => set({ grabTarget }),

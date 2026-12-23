@@ -6,7 +6,8 @@
 
 import { useEffect, useRef } from 'react';
 import NetInfo, { NetInfoState } from '@react-native-community/netinfo';
-import { supabase } from './supabase';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { getSupabase } from './supabase';
 import {
   getPendingSync,
   markAsSynced,
@@ -41,7 +42,7 @@ function stripSyncColumns(row: BaseRow): SupabasePayload {
  * 3. Mark all processed rows as synced locally
  * 4. Purge hard-deleted rows from local DB
  */
-async function syncTable(table: SyncableTable): Promise<void> {
+async function syncTable(supabase: SupabaseClient, table: SyncableTable): Promise<void> {
   const pending = await getPendingSync<BaseRow>(table);
   if (pending.length === 0) return;
 
@@ -119,8 +120,12 @@ async function syncTable(table: SyncableTable): Promise<void> {
  * as synced locally.
  *
  * Safe to call multiple times; it's a no-op when nothing is pending.
+ * Returns false when no database is connected or a table could not be synced.
  */
-export async function flushToSupabase(): Promise<void> {
+export async function flushToSupabase(): Promise<boolean> {
+  const supabase = await getSupabase();
+  if (!supabase) return false;
+  let ok = true;
   const tables: SyncableTable[] = [
     'wallets', 'transactions', 'transfers', 'budgets', 'recurring',
     'grab_logs', 'tasks', 'saving_goals', 'saving_records', 'settings',
@@ -129,12 +134,14 @@ export async function flushToSupabase(): Promise<void> {
   // Baris yang gagal tetap synced=0 dan dicoba lagi nanti.
   for (const table of tables) {
     try {
-      await syncTable(table);
+      await syncTable(supabase, table);
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : 'Unknown flush error';
       console.error(`[syncQueue] ${table}: ${message}`);
+      ok = false;
     }
   }
+  return ok;
 }
 
 // ────────────────────────────────────────────────────────────

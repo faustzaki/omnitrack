@@ -5,6 +5,7 @@ import { Camera, ChartColumn, Home, LayoutGrid, List, PencilLine, PiggyBank, Plu
 import { useTheme } from '../../constants/theme';
 import { Press, Reveal, Sheet } from '../ui';
 import { NavBar } from './NavBar';
+import { tr } from '../../lib/i18n';
 
 const MENU = [
   { label: 'Riwayat', icon: List, path: '/finance/history' },
@@ -30,6 +31,7 @@ function Tile({ label, icon: Icon, on, onPress }: { label: string; icon: IconTyp
 
 /** Dock ringkas: Beranda, tombol catat, dan Menu. Sisanya muncul sebagai pop up. */
 export const Dock = () => {
+  useTheme(); // supaya label ikut berganti bahasa
   const router = useRouter();
   const pathname = usePathname();
   const [keyboard, setKeyboard] = useState(false);
@@ -56,28 +58,28 @@ export const Dock = () => {
     <>
       <NavBar
         items={[
-          { label: 'Beranda', icon: Home, active: pathname === '/', onPress: () => go('/') },
-          { label: 'Catat', icon: Plus, main: true, onPress: () => setPopup('add') },
-          { label: 'Menu', icon: LayoutGrid, active: pathname !== '/', onPress: () => setPopup('menu') },
+          { label: tr('Beranda'), icon: Home, active: pathname === '/', onPress: () => go('/') },
+          { label: tr('Catat'), icon: Plus, main: true, onPress: () => setPopup('add') },
+          { label: tr('Menu'), icon: LayoutGrid, active: pathname !== '/', onPress: () => setPopup('menu') },
         ]}
       />
 
-      <Sheet visible={popup === 'add'} title="Catat" onClose={() => setPopup(null)}>
+      <Sheet visible={popup === 'add'} title={tr('Catat')} onClose={() => setPopup(null)}>
         <View style={{ flexDirection: 'row', gap: 10 }}>
           <View style={{ flex: 1 }}>
-            <Tile label="Scan struk" icon={Camera} onPress={() => go('/finance/transaction', { scan: String(Date.now()) })} />
+            <Tile label={tr('Scan struk')} icon={Camera} onPress={() => go('/finance/transaction', { scan: String(Date.now()) })} />
           </View>
           <View style={{ flex: 1 }}>
-            <Tile label="Catat manual" icon={PencilLine} onPress={() => go('/finance/transaction')} />
+            <Tile label={tr('Catat manual')} icon={PencilLine} onPress={() => go('/finance/transaction')} />
           </View>
         </View>
       </Sheet>
 
-      <Sheet visible={popup === 'menu'} title="Menu" onClose={() => setPopup(null)}>
+      <Sheet visible={popup === 'menu'} title={tr('Menu')} onClose={() => setPopup(null)}>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -4 }}>
           {MENU.map((item, i) => (
             <Reveal key={item.path} index={i} style={{ width: '25%', padding: 4 }}>
-              <Tile label={item.label} icon={item.icon} on={pathname === item.path} onPress={() => go(item.path)} />
+              <Tile label={tr(item.label)} icon={item.icon} on={pathname === item.path} onPress={() => go(item.path)} />
             </Reveal>
           ))}
         </View>

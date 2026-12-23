@@ -10,8 +10,10 @@ import { confirm } from '../../src/lib/confirm';
 import { usePrivacy } from '../../src/lib/privacy';
 import { toast } from '../../src/lib/toast';
 import { WalletBadge, walletOptions } from '../../src/modules/ui/WalletBadge';
+import { tr, trName, useLanguage } from '../../src/lib/i18n';
 
 export default function Wallets() {
+  useLanguage();
   const { data, reload } = useFinance();
   const { money } = usePrivacy();
   const [edit, setEdit] = useState<{ id: string; name: string; initial_balance: number } | null>(null);
@@ -28,62 +30,62 @@ export default function Wallets() {
 
   const saveTransfer = async () => {
     if (!transfer) return;
-    if (transfer.from === transfer.to) return toast.error('Dompet asal dan tujuan harus beda.');
-    if (transfer.amount > (data?.balances[transfer.from] ?? 0)) return toast.error('Saldo dompet asal tidak cukup.');
+    if (transfer.from === transfer.to) return toast.error(tr('Dompet asal dan tujuan harus beda.'));
+    if (transfer.amount > (data?.balances[transfer.from] ?? 0)) return toast.error(tr('Saldo dompet asal tidak cukup.'));
     const id = newId();
     await saveRow('transfers', { id, from_wallet_id: transfer.from, to_wallet_id: transfer.to, amount: transfer.amount, date: localDate() });
-    toast.saved('Transfer berhasil tersimpan.', () => removeRow('transfers', id));
+    toast.saved(tr('Transfer berhasil tersimpan.'), () => removeRow('transfers', id));
     done();
   };
 
   return (
-    <Screen title="Dompet" back>
+    <Screen title={tr('Dompet')} back>
       <Card>
         {wallets.map((w) => (
           <Pressable key={w.id} onPress={() => setEdit({ id: w.id, name: w.name, initial_balance: w.initial_balance })}>
             <Row style={{ justifyContent: 'space-between', paddingVertical: 4 }}>
               <Row>
                 <WalletBadge name={w.name} size={32} />
-                <T>{w.name}</T>
+                <T>{trName(w.name)}</T>
               </Row>
               <T bold>{money(data?.balances[w.id] ?? 0)}</T>
             </Row>
           </Pressable>
         ))}
-        <T muted size={12}>Ketuk dompet untuk mengubah nama atau saldo awal.</T>
+        <T muted size={12}>{tr('Ketuk dompet untuk mengubah nama atau saldo awal.')}</T>
       </Card>
-      <Button label="Transfer antar dompet" disabled={wallets.length < 2} onPress={() => setTransfer({ from: wallets[0]!.id, to: wallets[1]!.id, amount: 0 })} />
-      <Button label="Tambah dompet (bank, e-wallet)" variant="outline" onPress={() => setEdit({ id: newId(), name: '', initial_balance: 0 })} />
+      <Button label={tr('Transfer antar dompet')} disabled={wallets.length < 2} onPress={() => setTransfer({ from: wallets[0]!.id, to: wallets[1]!.id, amount: 0 })} />
+      <Button label={tr('Tambah dompet (bank, e-wallet)')} variant="outline" onPress={() => setEdit({ id: newId(), name: '', initial_balance: 0 })} />
 
-      <Sheet visible={!!edit} title="Dompet" onClose={() => setEdit(null)}>
+      <Sheet visible={!!edit} title={tr('Dompet')} onClose={() => setEdit(null)}>
         {edit && (
           <>
-            <Input label="Nama" placeholder="BCA, GoPay, …" value={edit.name} onChangeText={(name) => setEdit({ ...edit, name })} maxLength={30} />
-            <MoneyInput label="Saldo awal (Rp)" value={edit.initial_balance} onChange={(initial_balance) => setEdit({ ...edit, initial_balance })} />
-            <Button label="Simpan" disabled={!edit.name.trim()} onPress={async () => {
+            <Input label={tr('Nama')} placeholder="BCA, GoPay, …" value={edit.name} onChangeText={(name) => setEdit({ ...edit, name })} maxLength={30} />
+            <MoneyInput label={tr('Saldo awal (Rp)')} value={edit.initial_balance} onChange={(initial_balance) => setEdit({ ...edit, initial_balance })} />
+            <Button label={tr('Simpan')} disabled={!edit.name.trim()} onPress={async () => {
               const before = wallets.find((w) => w.id === edit.id);
               await saveRow('wallets', { id: edit.id, name: edit.name.trim(), initial_balance: edit.initial_balance });
-              toast.saved('Dompet berhasil tersimpan.', () =>
+              toast.saved(tr('Dompet berhasil tersimpan.'), () =>
                 before ? saveRow('wallets', { id: before.id, name: before.name, initial_balance: before.initial_balance }) : removeRow('wallets', edit.id),
               );
               done();
             }} />
             {edit.id !== DEFAULT_WALLET_ID && wallets.some((w) => w.id === edit.id) && (
-              <Button label="Hapus dompet" variant="danger" onPress={() => confirm('Hapus dompet?', 'Transaksinya dipindah ke Tunai. Saldo awal dompet ini tidak ikut dipindah.', async () => { await removeRow('wallets', edit.id); done(); })} />
+              <Button label={tr('Hapus dompet')} variant="danger" onPress={() => confirm(tr('Hapus dompet?'), tr('Transaksinya dipindah ke Tunai. Saldo awal dompet ini tidak ikut dipindah.'), async () => { await removeRow('wallets', edit.id); done(); })} />
             )}
           </>
         )}
       </Sheet>
 
-      <Sheet visible={!!transfer} title="Transfer" onClose={() => setTransfer(null)}>
+      <Sheet visible={!!transfer} title={tr('Transfer')} onClose={() => setTransfer(null)}>
         {transfer && (
           <>
-            <T muted size={12}>Dari</T>
+            <T muted size={12}>{tr('Dari')}</T>
             <Chips options={options} value={transfer.from} onChange={(from) => setTransfer({ ...transfer, from })} />
-            <T muted size={12}>Ke</T>
+            <T muted size={12}>{tr('Ke')}</T>
             <Chips options={options} value={transfer.to} onChange={(to) => setTransfer({ ...transfer, to })} />
-            <MoneyInput label="Nominal (Rp)" value={transfer.amount} onChange={(amount) => setTransfer({ ...transfer, amount })} />
-            <Button label="Transfer" disabled={transfer.amount <= 0} onPress={saveTransfer} />
+            <MoneyInput label={tr('Nominal (Rp)')} value={transfer.amount} onChange={(amount) => setTransfer({ ...transfer, amount })} />
+            <Button label={tr('Transfer')} disabled={transfer.amount <= 0} onPress={saveTransfer} />
           </>
         )}
       </Sheet>

@@ -1,5 +1,6 @@
 import React from 'react';
 import { View } from 'react-native';
+import { trName } from '../../lib/i18n';
 import { Banknote, Landmark, Smartphone, Wallet, type IconType } from './icons';
 
 // Ikon umum berwarna, bukan logo resmi bank atau e-wallet.
@@ -21,4 +22,4 @@ export function WalletBadge({ name, size = 22 }: { name: string; size?: number }
   );
 }
 
-export const walletOptions = (wallets: { id: string; name: string }[]) => wallets.map((w) => ({ value: w.id, label: w.name, icon: <WalletBadge name={w.name} /> }));
+export const walletOptions = (wallets: { id: string; name: string }[]) => wallets.map((w) => ({ value: w.id, label: trName(w.name), icon: <WalletBadge name={w.name} /> }));

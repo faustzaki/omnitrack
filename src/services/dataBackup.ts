@@ -18,6 +18,7 @@ import {
   listRows,
   saveRow
 } from './localDb';
+import { tr } from '../lib/i18n';
 
 export const exportBackupData = async () => {
   try {
@@ -53,15 +54,15 @@ export const exportBackupData = async () => {
     if (isAvailable) {
       await Sharing.shareAsync(fileUri, {
         mimeType: 'application/json',
-        dialogTitle: 'Simpan Cadangan OmniTrack'
+        dialogTitle: tr('Simpan Cadangan OmniTrack')
       });
-      toast.success('File cadangan siap disimpan/dibagikan!');
+      toast.success(tr('File cadangan siap disimpan/dibagikan!'));
     } else {
-      toast.error('Gagal membagikan file pada perangkat ini.');
+      toast.error(tr('Gagal membagikan file pada perangkat ini.'));
     }
   } catch (error: any) {
     console.error('Export error:', error);
-    toast.error('Gagal mengekspor data: ' + error.message);
+    toast.error(tr('Gagal mengekspor data: {0}', error.message));
   }
 };
 
@@ -83,22 +84,22 @@ export const importBackupData = async (onSuccess: () => void) => {
     try {
       backupData = JSON.parse(fileContent);
     } catch (e) {
-      toast.error('Gagal membaca file. Pastikan itu adalah file JSON cadangan yang valid.');
+      toast.error(tr('Gagal membaca file. Pastikan itu adalah file JSON cadangan yang valid.'));
       return;
     }
 
     if (!backupData.data || !backupData.version) {
-      toast.error('Format cadangan tidak dikenali atau rusak.');
+      toast.error(tr('Format cadangan tidak dikenali atau rusak.'));
       return;
     }
 
     Alert.alert(
-      'Konfirmasi Pulihkan Data',
-      'Tindakan ini akan menghapus semua data saat ini dan menimpanya dengan data dari file cadangan. Apakah Anda yakin?',
+      tr('Konfirmasi Pulihkan Data'),
+      tr('Tindakan ini akan menghapus semua data saat ini dan menimpanya dengan data dari file cadangan. Apakah Anda yakin?'),
       [
-        { text: 'Batal', style: 'cancel' },
+        { text: tr('Batal'), style: 'cancel' },
         {
-          text: 'Ya, Pulihkan',
+          text: tr('Ya, Pulihkan'),
           style: 'destructive',
           onPress: async () => {
             try {
@@ -119,11 +120,11 @@ export const importBackupData = async (onSuccess: () => void) => {
                 for (const row of backupData.data[table] ?? []) await saveRow(table, row);
               }
 
-              toast.success('Berhasil! Data berhasil dipulihkan.');
+              toast.success(tr('Berhasil! Data berhasil dipulihkan.'));
               if (onSuccess) onSuccess();
             } catch (error: any) {
               console.error('Import process error:', error);
-              toast.error('Terjadi kesalahan saat memulihkan data.');
+              toast.error(tr('Terjadi kesalahan saat memulihkan data.'));
             }
           }
         }
@@ -132,6 +133,6 @@ export const importBackupData = async (onSuccess: () => void) => {
 
   } catch (error: any) {
     console.error('Import file error:', error);
-    toast.error('Gagal mengimpor file.');
+    toast.error(tr('Gagal mengimpor file.'));
   }
 };

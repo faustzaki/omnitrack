@@ -11,6 +11,7 @@ import { flushToSupabase } from '../../src/services/syncQueue';
 import { monthKey, monthSummary } from '../../src/lib/finance';
 import { EXPENSE_CATEGORIES, rupiah } from '../../src/lib/format';
 import { toast } from '../../src/lib/toast';
+import { tr, trName } from '../../src/lib/i18n';
 
 export default function BudgetScreen() {
   const c = useTheme();
@@ -27,7 +28,7 @@ export default function BudgetScreen() {
   };
 
   return (
-    <Screen title="Budget bulanan" back>
+    <Screen title={tr('Budget bulanan')} back>
       <Card>
         {data?.budgets.map((b) => {
           const used = spent[b.category] ?? 0;
@@ -35,36 +36,36 @@ export default function BudgetScreen() {
           return (
             <Pressable key={b.id} onPress={() => setEditing({ category: b.category, amount: b.amount })} style={{ gap: 6, padding: 8, borderRadius: 10, backgroundColor: focus === b.id ? `${c.primary}26` : 'transparent' }}>
               <Row style={{ justifyContent: 'space-between' }}>
-                <T bold>{b.category}</T>
+                <T bold>{trName(b.category)}</T>
                 <T size={12} muted>{rupiah(used)} / {rupiah(b.amount)}</T>
               </Row>
               <Progress ratio={ratio} color={ratio > 1 ? c.red : ratio >= 0.8 ? c.amber : c.primary} />
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                 {ratio > 1 && <TradeDown size={15} color={c.red} strokeWidth={2} />}
-                <T size={12} color={ratio > 1 ? c.red : c.muted}>{ratio > 1 ? `Lewat ${rupiah(used - b.amount)}` : `Sisa ${rupiah(b.amount - used)}`}</T>
+                <T size={12} color={ratio > 1 ? c.red : c.muted}>{ratio > 1 ? tr('Lewat {0}', rupiah(used - b.amount)) : tr('Sisa {0}', rupiah(b.amount - used))}</T>
               </View>
             </Pressable>
           );
         })}
-        {!data?.budgets.length && <Empty text="Belum ada budget. Atur batas per kategori supaya dapat peringatan." />}
+        {!data?.budgets.length && <Empty text={tr('Belum ada budget. Atur batas per kategori supaya dapat peringatan.')} />}
       </Card>
-      <Button label="Tambah budget" onPress={() => setEditing({ category: 'Makanan', amount: 0 })} />
+      <Button label={tr('Tambah budget')} onPress={() => setEditing({ category: 'Makanan', amount: 0 })} />
 
-      <Sheet visible={!!editing} title="Budget kategori" onClose={() => setEditing(null)}>
+      <Sheet visible={!!editing} title={tr('Budget kategori')} onClose={() => setEditing(null)}>
         {editing && (
           <>
             <Chips options={toOptions(EXPENSE_CATEGORIES)} value={editing.category} onChange={(category) => setEditing({ category, amount: data?.budgets.find((b) => b.category === category)?.amount ?? editing.amount })} />
-            <MoneyInput label="Batas per bulan (Rp)" value={editing.amount} onChange={(amount) => setEditing({ ...editing, amount })} />
-            <Button label="Simpan" disabled={editing.amount <= 0} onPress={async () => {
+            <MoneyInput label={tr('Batas per bulan (Rp)')} value={editing.amount} onChange={(amount) => setEditing({ ...editing, amount })} />
+            <Button label={tr('Simpan')} disabled={editing.amount <= 0} onPress={async () => {
               const id = `budget-${editing.category}`;
               const before = data?.budgets.find((b) => b.id === id);
               await saveRow('budgets', { id, category: editing.category, amount: editing.amount });
-              toast.saved(`Budget ${editing.category} berhasil tersimpan.`, () =>
+              toast.saved(tr('Budget {0} berhasil tersimpan.', editing.category), () =>
                 before ? saveRow('budgets', { id, category: before.category, amount: before.amount }) : removeRow('budgets', id),
               );
               done();
             }} />
-            {existing && <Button label="Hapus budget" variant="danger" onPress={() => confirm('Hapus budget?', `Batas bulanan ${existing.category} akan dihapus.`, async () => { await removeRow('budgets', existing.id); done(); })} />}
+            {existing && <Button label={tr('Hapus budget')} variant="danger" onPress={() => confirm(tr('Hapus budget?'), tr('Batas bulanan {0} akan dihapus.', existing.category), async () => { await removeRow('budgets', existing.id); done(); })} />}
           </>
         )}
       </Sheet>

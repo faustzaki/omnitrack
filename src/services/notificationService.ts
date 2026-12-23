@@ -2,6 +2,7 @@ import * as Notifications from 'expo-notifications';
 import { getSavingGoalsWithCurrentAmount } from './localDb';
 import { parseDate, rupiah } from '../lib/format';
 import type { Recurring } from '../types';
+import { tr, trName } from '../lib/i18n';
 
 // Set handler behavior globally
 Notifications.setNotificationHandler({
@@ -90,8 +91,8 @@ export async function syncSavingReminders() {
         await Notifications.scheduleNotificationAsync({
           identifier: `saving-goal-${goal.id}`,
           content: {
-            title: 'Ingat Menabung! 💰',
-            body: `Jangan lupa menyisihkan uang untuk target "${goal.title}" hari ini.`,
+            title: tr('Ingat Menabung! 💰'),
+            body: tr('Jangan lupa menyisihkan uang untuk target "{0}" hari ini.', goal.title),
             sound: 'omni_bell.wav',
           },
           trigger: {
@@ -125,8 +126,8 @@ export async function syncRecurringReminders(items: Recurring[]) {
       await Notifications.scheduleNotificationAsync({
         identifier: `recurring-${item.id}`,
         content: {
-          title: item.type === 'expense' ? 'Tagihan jatuh tempo' : 'Pemasukan rutin',
-          body: `${item.note || item.category}: ${rupiah(item.amount)}`,
+          title: item.type === 'expense' ? tr('Tagihan jatuh tempo') : tr('Pemasukan rutin'),
+          body: `${item.note || trName(item.category)}: ${rupiah(item.amount)}`,
           sound: 'omni_bell.wav',
         },
         trigger: {
@@ -157,8 +158,8 @@ export async function notifySavingGoalCreated(title: string, frequency: string) 
     } else if (frequency === 'Tidak Ada') {
       await Notifications.scheduleNotificationAsync({
         content: {
-          title: 'Tabungan Baru Dibuat! 💰',
-          body: `Kamu berhasil membuat tabungan "${title}"!`,
+          title: tr('Tabungan Baru Dibuat! 💰'),
+          body: tr('Kamu berhasil membuat tabungan "{0}"!', title),
           sound: 'omni_bell.wav',
         },
         trigger: null,
@@ -168,8 +169,8 @@ export async function notifySavingGoalCreated(title: string, frequency: string) 
 
     await Notifications.scheduleNotificationAsync({
       content: {
-        title: 'Tabungan Baru Dibuat! 💰',
-        body: `Kamu berhasil membuat tabungan "${title}" notifikasi akan dikirim ${freqText} jam 8 malam!`,
+        title: tr('Tabungan Baru Dibuat! 💰'),
+        body: tr('Kamu berhasil membuat tabungan "{0}" notifikasi akan dikirim {1} jam 8 malam!', title, freqText),
         sound: 'omni_bell.wav',
       },
       trigger: null,

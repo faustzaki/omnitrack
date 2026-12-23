@@ -6,6 +6,7 @@ import { confirm } from '../../lib/confirm';
 import { checkApiKey, hasBuiltInKey, loadApiKey, saveApiKey, useApiKey, type KeyCheck } from '../../services/gemini';
 import { Button, Input, Press, Row, T } from '../ui';
 import { Check, CircleAlert } from '../ui/icons';
+import { tr } from '../../lib/i18n';
 
 /** Isi, cek, dan hapus API key Gemini milik pengguna. */
 export function ApiKeyForm() {
@@ -27,18 +28,18 @@ export function ApiKeyForm() {
       if (typed && (r.status === 'ok' || r.status === 'limited')) {
         await saveApiKey(typed);
         setDraft('');
-        r.message = `Key tersimpan. ${r.message}`;
+        r.message = tr('Key tersimpan. {0}', r.message);
       }
       setResult(r);
     } catch {
-      setResult({ status: 'bad', message: 'Key gagal disimpan di perangkat ini.' });
+      setResult({ status: 'bad', message: tr('Key gagal disimpan di perangkat ini.') });
     } finally {
       setBusy(false);
     }
   };
 
   const remove = () =>
-    confirm('Hapus API key?', hasBuiltInKey ? 'Aplikasi kembali memakai key bawaan.' : 'Fitur AI berhenti sampai kamu mengisi key lagi.', async () => {
+    confirm(tr('Hapus API key?'), hasBuiltInKey ? tr('Aplikasi kembali memakai key bawaan.') : tr('Fitur AI berhenti sampai kamu mengisi key lagi.'), async () => {
       await saveApiKey('');
       setResult(null);
     });
@@ -49,19 +50,19 @@ export function ApiKeyForm() {
   return (
     <View style={{ gap: 10 }}>
       <Input
-        label="API key Gemini"
+        label={tr('API key Gemini')}
         value={draft}
         onChangeText={(v) => { setDraft(v); setResult(null); }}
-        placeholder={saved ? `Tersimpan, berakhiran ${saved.slice(-4)}` : 'Tempel key dari AI Studio'}
+        placeholder={saved ? tr('Tersimpan, berakhiran {0}', saved.slice(-4)) : tr('Tempel key dari AI Studio')}
         secureTextEntry
         autoCapitalize="none"
         autoCorrect={false}
         autoComplete="off"
       />
-      <T muted size={12}>{saved ? 'Chat memakai key milikmu, tersimpan di perangkat ini saja.' : hasBuiltInKey ? 'Chat memakai key bawaan aplikasi.' : 'Belum ada key, jadi fitur AI belum bisa dipakai.'}</T>
+      <T muted size={12}>{saved ? tr('Chat memakai key milikmu, tersimpan di perangkat ini saja.') : hasBuiltInKey ? tr('Chat memakai key bawaan aplikasi.') : tr('Belum ada key, jadi fitur AI belum bisa dipakai.')}</T>
       <Row>
-        <Button label={busy ? 'Mengecek…' : typed ? 'Cek dan simpan' : 'Cek key aktif'} disabled={busy} icon={busy ? <ActivityIndicator size="small" color={c.onPrimary} /> : undefined} style={{ flex: 1 }} onPress={check} />
-        {!!saved && <Button label="Hapus" variant="danger" disabled={busy} onPress={remove} />}
+        <Button label={busy ? tr('Mengecek…') : typed ? tr('Cek dan simpan') : tr('Cek key aktif')} disabled={busy} icon={busy ? <ActivityIndicator size="small" color={c.onPrimary} /> : undefined} style={{ flex: 1 }} onPress={check} />
+        {!!saved && <Button label={tr('Hapus')} variant="danger" disabled={busy} onPress={remove} />}
       </Row>
       {result && tone && (
         <Row style={{ alignItems: 'flex-start', gap: 8 }}>
@@ -72,7 +73,7 @@ export function ApiKeyForm() {
         </Row>
       )}
       <Press accessibilityRole="link" onPress={() => WebBrowser.openBrowserAsync('https://aistudio.google.com/apikey')} style={{ alignSelf: 'flex-start', paddingVertical: 4 }}>
-        <T size={13} bold color={c.primary}>Buat key di AI Studio</T>
+        <T size={13} bold color={c.primary}>{tr('Buat key di AI Studio')}</T>
       </Press>
     </View>
   );

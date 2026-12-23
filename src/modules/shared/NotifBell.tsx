@@ -7,6 +7,7 @@ import { buildNotifs, type Notif } from '../../lib/notifs';
 import { useFinance } from '../../services/financeData';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { Empty, Press, Sheet, T } from '../ui';
+import { tr } from '../../lib/i18n';
 
 const ICONS = { bill: CalendarClock, budget: Target, daily: TrendingUp, saving: PiggyBank };
 
@@ -29,7 +30,7 @@ export function NotifBell() {
 
   return (
     <>
-      <Press accessibilityLabel={unread.length ? `Notifikasi, ${unread.length} belum dibaca` : 'Notifikasi'} hitSlop={10} onPress={() => setOpen(true)} style={{ width: 30, height: 30, alignItems: 'center', justifyContent: 'center' }}>
+      <Press accessibilityLabel={unread.length ? tr('Notifikasi, {0} belum dibaca', unread.length) : tr('Notifikasi')} hitSlop={10} onPress={() => setOpen(true)} style={{ width: 30, height: 30, alignItems: 'center', justifyContent: 'center' }}>
         <Bell size={22} color={c.text} />
         {unread.length > 0 && (
           <View style={{ position: 'absolute', top: 0, right: -2, minWidth: 16, height: 16, borderRadius: 8, paddingHorizontal: 3, alignItems: 'center', justifyContent: 'center', backgroundColor: c.red }}>
@@ -38,8 +39,8 @@ export function NotifBell() {
         )}
       </Press>
 
-      <Sheet visible={open} title="Notifikasi" onClose={() => setOpen(false)}>
-        {list.length === 0 && <Empty text="Belum ada pengingat." />}
+      <Sheet visible={open} title={tr('Notifikasi')} onClose={() => setOpen(false)}>
+        {list.length === 0 && <Empty text={tr('Belum ada pengingat.')} />}
         {list.map((n) => {
           const Icon = ICONS[n.kind];
           const fresh = !readNotifs.includes(n.id);
@@ -56,8 +57,8 @@ export function NotifBell() {
           );
         })}
         {unread.length > 0 && (
-          <Press accessibilityLabel="Tandai semua dibaca" onPress={() => markRead(unread.map((n) => n.id))} style={{ alignItems: 'center', paddingVertical: 8 }}>
-            <T bold size={13} color={c.primary}>Tandai semua dibaca</T>
+          <Press accessibilityLabel={tr('Tandai semua dibaca')} onPress={() => markRead(unread.map((n) => n.id))} style={{ alignItems: 'center', paddingVertical: 8 }}>
+            <T bold size={13} color={c.primary}>{tr('Tandai semua dibaca')}</T>
           </Press>
         )}
       </Sheet>

@@ -6,6 +6,7 @@ import { Check } from '../ui/icons';
 import { getTheme, THEME_IDS, useTheme, usePrefersDark, type Theme } from '../../constants/theme';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { Press, Row, T } from '../ui';
+import { tr } from '../../lib/i18n';
 
 /** Contoh kecil layar dengan warna, huruf, dan bentuk milik temanya. */
 function Preview({ t }: { t: Theme }) {
@@ -14,7 +15,7 @@ function Preview({ t }: { t: Theme }) {
     <View style={{ height: 92, padding: 10, gap: 8, backgroundColor: t.bg }}>
       <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: 10, borderRadius: radius, overflow: 'hidden', borderWidth: t.backdrop === 'aura' ? 0 : t.borderWidth, borderColor: t.border }}>
         <LinearGradient colors={t.hero} start={{ x: 0, y: 1 }} end={{ x: 1, y: 0.1 }} style={StyleSheet.absoluteFill} />
-        <T display size={17} color={t.onHero} style={{ fontFamily: t.font.display }}>Rp 25rb</T>
+        <T display size={17} color={t.onHero} style={{ fontFamily: t.font.display }}>Rp 25.000</T>
       </View>
       <Row style={{ gap: 6 }}>
         <View style={{ flex: 1, height: 16, borderRadius: Math.min(8, t.control), backgroundColor: t.primary }} />
@@ -38,7 +39,7 @@ export function ThemePicker() {
             key={id}
             accessibilityRole="radio"
             aria-checked={on}
-            accessibilityLabel={`Tema ${t.name}`}
+            accessibilityLabel={tr('Tema {0}', tr(t.name))}
             onPress={() => {
               setThemeId(id);
               if (hapticEnabled) Haptics.selectionAsync().catch(() => {});
@@ -48,10 +49,10 @@ export function ThemePicker() {
             <Preview t={t} />
             <View style={{ padding: 10, gap: 2 }}>
               <Row style={{ gap: 6 }}>
-                <T bold style={{ flex: 1 }}>{t.name}</T>
+                <T bold style={{ flex: 1 }}>{tr(t.name)}</T>
                 {on && <Check size={16} color={c.primary} />}
               </Row>
-              <T size={12} muted>{t.desc}</T>
+              <T size={12} muted>{tr(t.desc)}</T>
             </View>
           </Press>
         );

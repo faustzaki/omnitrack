@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import * as WebBrowser from 'expo-web-browser';
 import * as Haptics from 'expo-haptics';
@@ -13,13 +13,17 @@ import { useCompact } from '../../src/lib/layout';
 import { rupiah } from '../../src/lib/format';
 import { clearAllData, getPendingSync, upsertSettings } from '../../src/services/localDb';
 import { flushToSupabase } from '../../src/services/syncQueue';
-import { supabase } from '../../src/services/supabase';
+import { hasBuiltInDatabase, useDatabase } from '../../src/services/supabase';
+import { appVersion, checkNow } from '../../src/services/appUpdate';
+import { DatabaseForm } from '../../src/modules/shared/DatabaseForm';
 import { exportBackupData, importBackupData } from '../../src/services/dataBackup';
 import { syncRecurringReminders, syncSavingReminders } from '../../src/services/notificationService';
 import { confirm } from '../../src/lib/confirm';
 import { hasDummyData, removeDummyData, seedDummyChat, seedDummyData } from '../../src/services/devSeed';
 import { toast } from '../../src/lib/toast';
 import type { SyncableTable } from '../../src/types';
+import { tr, type Language } from '../../src/lib/i18n';
+import { loadFinance } from '../../src/services/financeData';
 
 const TABLES: SyncableTable[] = ['wallets', 'transactions', 'transfers', 'budgets', 'recurring', 'grab_logs', 'tasks', 'saving_goals', 'saving_records', 'settings'];
 
@@ -30,6 +34,8 @@ const PERSONALITIES = [
   { value: 'curhat' as const, label: 'Teman Curhat', desc: 'Empatik dan tidak menghakimi.' },
 ];
 
+const LANGUAGES: { value: Language; label: string }[] = [{ value: 'id', label: 'Indonesia' }, { value: 'en', label: 'English' }];
+
 export default function SettingsScreen() {
   const s = useSettingsStore();
   const c = useTheme();
@@ -37,6 +43,8 @@ export default function SettingsScreen() {
   const [open, setOpen] = useState<'profil' | 'tampilan' | 'ai' | 'data' | 'contoh' | 'tentang' | null>(null);
   const [pending, setPending] = useState(0);
   const [syncing, setSyncing] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const connected = !!useDatabase((d) => d.url) || hasBuiltInDatabase;
 
   const countPending = useCallback(async () => {
     try {
@@ -49,8 +57,7 @@ export default function SettingsScreen() {
 
   const persist = async (patch: { dailyTarget?: number; hapticEnabled?: boolean }) => {
     try {
-      const user = await supabase.auth.getUser();
-      await upsertSettings({ id: 'user_settings', user_id: user.data.user?.id || 'default-user', daily_target: patch.dailyTarget ?? s.dailyTarget, grab_target: s.grabTarget, haptic_enabled: patch.hapticEnabled ?? s.hapticEnabled });
+      await upsertSettings({ id: 'user_settings', user_id: 'default-user', daily_target: patch.dailyTarget ?? s.dailyTarget, grab_target: s.grabTarget, haptic_enabled: patch.hapticEnabled ?? s.hapticEnabled });
     } catch (e) {
       console.error(e);
     }
@@ -58,63 +65,73 @@ export default function SettingsScreen() {
 
   const sync = async () => {
     setSyncing(true);
-    await flushToSupabase();
+    const ok = await flushToSupabase();
     await countPending();
     setSyncing(false);
-    toast.info('Sinkronisasi selesai dijalankan.');
+    if (ok) toast.success(tr('Semua data sudah tersinkron'));
+    else toast.error(tr('Sebagian data belum tersinkron. Cek databasenya.'));
   };
 
   const wipe = () =>
-    confirm('Hapus semua data?', 'Semua transaksi, dompet, budget, tabungan, dan chat di HP ini akan dihapus permanen.', () =>
-      confirm('Konfirmasi terakhir', 'Tidak bisa dibatalkan.', async () => {
+    confirm(tr('Hapus semua data?'), tr('Semua transaksi, dompet, budget, tabungan, dan chat di HP ini akan dihapus permanen.'), () =>
+      confirm(tr('Konfirmasi terakhir'), tr('Tidak bisa dibatalkan.'), async () => {
         await clearAllData();
         await syncSavingReminders();
         await syncRecurringReminders([]);
         await countPending();
-        toast.success('Semua data telah dihapus.');
+        toast.success(tr('Semua data telah dihapus.'));
       }),
     );
 
   const fillDummy = async () => {
     try {
-      if (await hasDummyData()) return toast.info('Data contoh sudah ada.');
+      if (await hasDummyData()) return toast.info(tr('Data contoh sudah ada.'));
       const total = await seedDummyData();
       await countPending();
-      toast.success(`Data contoh terisi: ${total} transaksi.`);
+      toast.success(tr('Data contoh terisi: {0} transaksi.', total));
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Gagal mengisi data contoh.');
+      toast.error(error instanceof Error ? error.message : tr('Gagal mengisi data contoh.'));
     }
   };
 
   const clearDummy = () =>
-    confirm('Hapus data contoh?', 'Hanya data contoh yang dihapus, catatanmu sendiri tetap ada.', async () => {
+    confirm(tr('Hapus data contoh?'), tr('Hanya data contoh yang dihapus, catatanmu sendiri tetap ada.'), async () => {
       await removeDummyData();
       await countPending();
-      toast.success('Data contoh dihapus.');
+      toast.success(tr('Data contoh dihapus.'));
     });
+
+  const changeLanguage = async (language: Language) => {
+    s.setLanguage(language);
+    // Pengingat yang sudah terjadwal masih memakai bahasa lama.
+    await syncSavingReminders();
+    await syncRecurringReminders((await loadFinance()).recurring);
+  };
 
   const profil = (
     <>
-      <Input label="Nama" value={s.userName} onChangeText={s.setUserName} />
-      <MoneyInput label="Batas pengeluaran harian (Rp, 0 = tanpa batas)" value={s.dailyTarget} onChange={(n) => { s.setDailyTarget(n); persist({ dailyTarget: n }); }} />
+      <Input label={tr('Nama')} value={s.userName} onChangeText={s.setUserName} />
+      <MoneyInput label={tr('Batas pengeluaran harian (Rp, 0 = tanpa batas)')} value={s.dailyTarget} onChange={(n) => { s.setDailyTarget(n); persist({ dailyTarget: n }); }} />
     </>
   );
 
   const tampilan = (
     <>
-      <T size={12} muted>Tata letak</T>
-      <Chips options={[{ value: 'lengkap', label: 'Lengkap' }, { value: 'ringkas', label: 'Ringkas' }]} value={s.layout} onChange={s.setLayout} />
-      <T muted size={12}>{s.layout === 'ringkas' ? 'Minimalis: menu muncul sebagai pop up.' : 'Semua menu dan ringkasan langsung terlihat.'}</T>
-      <T size={12} muted>Tema</T>
+      <T size={12} muted>{tr('Bahasa')}</T>
+      <Chips options={LANGUAGES} value={s.language} onChange={changeLanguage} />
+      <T size={12} muted>{tr('Tata letak')}</T>
+      <Chips options={[{ value: 'lengkap', label: tr('Lengkap') }, { value: 'ringkas', label: tr('Ringkas') }]} value={s.layout} onChange={s.setLayout} />
+      <T muted size={12}>{s.layout === 'ringkas' ? tr('Minimalis: menu muncul sebagai pop up.') : tr('Semua menu dan ringkasan langsung terlihat.')}</T>
+      <T size={12} muted>{tr('Tema')}</T>
       <ThemePicker />
-      {s.themeId === 'klasik' && <Chips options={[{ value: 'system', label: 'Ikuti sistem' }, { value: 'light', label: 'Terang' }, { value: 'dark', label: 'Gelap' }]} value={s.themeMode} onChange={s.setThemeMode} />}
+      {s.themeId === 'klasik' && <Chips options={[{ value: 'system', label: tr('Ikuti sistem') }, { value: 'light', label: tr('Terang') }, { value: 'dark', label: tr('Gelap') }]} value={s.themeMode} onChange={s.setThemeMode} />}
       <Row style={{ justifyContent: 'space-between' }}>
-        <T>Animasi</T>
-        <Toggle label="Animasi" value={s.motion} onChange={s.setMotion} />
+        <T>{tr('Animasi')}</T>
+        <Toggle label={tr('Animasi')} value={s.motion} onChange={s.setMotion} />
       </Row>
       <Row style={{ justifyContent: 'space-between' }}>
-        <T>Getaran</T>
-        <Toggle label="Getaran" value={s.hapticEnabled} onChange={(v) => { s.setHapticEnabled(v); if (v) Haptics.impactAsync(); persist({ hapticEnabled: v }); }} />
+        <T>{tr('Getaran')}</T>
+        <Toggle label={tr('Getaran')} value={s.hapticEnabled} onChange={(v) => { s.setHapticEnabled(v); if (v) Haptics.impactAsync(); persist({ hapticEnabled: v }); }} />
       </Row>
     </>
   );
@@ -124,55 +141,59 @@ export default function SettingsScreen() {
       <ApiKeyForm />
       <View style={{ height: 1, backgroundColor: c.border, marginVertical: 4 }} />
       <Row style={{ justifyContent: 'space-between' }}>
-        <T bold style={{ flex: 1 }}>Saran AI otomatis</T>
-        <Toggle label="Saran AI otomatis" value={s.autoAdvice} onChange={s.setAutoAdvice} />
+        <T bold style={{ flex: 1 }}>{tr('Saran AI otomatis')}</T>
+        <Toggle label={tr('Saran AI otomatis')} value={s.autoAdvice} onChange={s.setAutoAdvice} />
       </Row>
-      <T muted size={12}>Sekali sehari, ringkasan keuanganmu dikirim ke Google Gemini untuk dibuatkan saran.</T>
-      <T size={12} muted>Gaya bicara AI</T>
-      <Chips options={PERSONALITIES} value={s.aiPersonality} onChange={s.setAiPersonality} />
-      <T muted size={12}>{PERSONALITIES.find((p) => p.value === s.aiPersonality)?.desc}</T>
+      <T muted size={12}>{tr('Sekali sehari, ringkasan keuanganmu dikirim ke Google Gemini untuk dibuatkan saran.')}</T>
+      <T size={12} muted>{tr('Gaya bicara AI')}</T>
+      <Chips options={PERSONALITIES.map((p) => ({ ...p, label: tr(p.label) }))} value={s.aiPersonality} onChange={s.setAiPersonality} />
+      <T muted size={12}>{tr(PERSONALITIES.find((p) => p.value === s.aiPersonality)?.desc ?? '')}</T>
     </>
   );
 
   const cadangan = (
     <>
-      <T muted size={12}>{pending > 0 ? `${pending} data belum tersinkron ke cloud` : 'Semua data sudah tersinkron'}</T>
-      <Button label={syncing ? 'Menyinkronkan…' : 'Sinkronkan sekarang'} variant="outline" disabled={syncing} onPress={sync} />
+      <DatabaseForm onConnected={sync} />
+      <View style={{ height: 1, backgroundColor: c.border, marginVertical: 4 }} />
+      <T muted size={12}>{!connected ? tr('Belum ada database. Data hanya tersimpan di perangkat ini.') : pending > 0 ? tr('{0} data belum tersinkron ke cloud', pending) : tr('Semua data sudah tersinkron')}</T>
+      <Button label={syncing ? tr('Menyinkronkan…') : tr('Sinkronkan sekarang')} variant="outline" disabled={syncing || !connected} onPress={sync} />
       <Row>
-        <Button label="Ekspor" variant="outline" style={{ flex: 1 }} onPress={exportBackupData} />
-        <Button label="Impor" variant="outline" style={{ flex: 1 }} onPress={() => importBackupData(countPending)} />
+        <Button label={tr('Ekspor')} variant="outline" style={{ flex: 1 }} onPress={exportBackupData} />
+        <Button label={tr('Impor')} variant="outline" style={{ flex: 1 }} onPress={() => importBackupData(countPending)} />
       </Row>
-      <Button label="Hapus semua data" variant="danger" onPress={wipe} />
+      <Button label={tr('Hapus semua data')} variant="danger" onPress={wipe} />
     </>
   );
 
   const contoh = (
     <>
-      <T muted size={12}>Hanya muncul di mode development.</T>
-      <Button label="Isi data contoh" variant="outline" onPress={fillDummy} />
-      <Button label="Isi contoh chat AI" variant="outline" onPress={async () => ((await seedDummyChat()) ? toast.success('Contoh chat terisi. Buka halaman AI.') : toast.info('Contoh chat sudah ada.'))} />
-      <Button label="Hapus data contoh" variant="danger" onPress={clearDummy} />
+      <T muted size={12}>{tr('Hanya muncul di mode development.')}</T>
+      <Button label={tr('Isi data contoh')} variant="outline" onPress={fillDummy} />
+      <Button label={tr('Isi contoh chat AI')} variant="outline" onPress={async () => ((await seedDummyChat()) ? toast.success(tr('Contoh chat terisi. Buka halaman AI.')) : toast.info(tr('Contoh chat sudah ada.')))} />
+      <Button label={tr('Hapus data contoh')} variant="danger" onPress={clearDummy} />
     </>
   );
 
   const tentang = (
     <>
-      <T muted size={12}>OmniTrack · Lisensi MIT · © 2026 Faust & Gemini</T>
-      <Button label="Repositori" variant="outline" onPress={() => WebBrowser.openBrowserAsync('https://github.com/faustzaki/omnitrack')} />
+      {!!appVersion && <T bold>{tr('Versi {0}', appVersion)}</T>}
+      <T muted size={12}>{tr('OmniTrack · Lisensi MIT · © 2026 Faust & Gemini')}</T>
+      {Platform.OS !== 'web' && <Button label={checking ? tr('Mengecek…') : tr('Cek pembaruan')} disabled={checking} onPress={async () => { setChecking(true); await checkNow(); setChecking(false); }} />}
+      <Button label={tr('Repositori')} variant="outline" onPress={() => WebBrowser.openBrowserAsync('https://github.com/faustzaki/omnitrack')} />
     </>
   );
 
   if (compact) {
     const rows = [
-      { key: 'profil' as const, label: 'Profil & batas harian', value: s.userName || (s.dailyTarget ? rupiah(s.dailyTarget) : 'Belum diisi'), icon: User, body: profil },
-      { key: 'tampilan' as const, label: 'Tampilan', value: getTheme(s.themeId, false).name, icon: Palette, body: tampilan },
-      { key: 'ai' as const, label: 'Asisten AI', value: PERSONALITIES.find((p) => p.value === s.aiPersonality)?.label ?? '', icon: Chat, body: ai },
-      { key: 'data' as const, label: 'Data & cadangan', value: pending > 0 ? `${pending} belum sinkron` : 'Tersinkron', icon: Database, body: cadangan },
-      ...(__DEV__ ? [{ key: 'contoh' as const, label: 'Data contoh', value: 'Development', icon: FlaskConical, body: contoh }] : []),
-      { key: 'tentang' as const, label: 'Tentang', value: '', icon: Info, body: tentang },
+      { key: 'profil' as const, label: tr('Profil & batas harian'), value: s.userName || (s.dailyTarget ? rupiah(s.dailyTarget) : tr('Belum diisi')), icon: User, body: profil },
+      { key: 'tampilan' as const, label: tr('Tampilan'), value: tr(getTheme(s.themeId, false).name), icon: Palette, body: tampilan },
+      { key: 'ai' as const, label: tr('Asisten AI'), value: tr(PERSONALITIES.find((p) => p.value === s.aiPersonality)?.label ?? ''), icon: Chat, body: ai },
+      { key: 'data' as const, label: tr('Data & cadangan'), value: !connected ? tr('Hanya di perangkat') : pending > 0 ? tr('{0} belum sinkron', pending) : tr('Tersinkron'), icon: Database, body: cadangan },
+      ...(__DEV__ ? [{ key: 'contoh' as const, label: tr('Data contoh'), value: 'Development', icon: FlaskConical, body: contoh }] : []),
+      { key: 'tentang' as const, label: tr('Tentang'), value: appVersion, icon: Info, body: tentang },
     ];
     return (
-      <Screen title="Pengaturan" back maxWidth={480}>
+      <Screen title={tr('Pengaturan')} back maxWidth={480}>
         <Card style={{ paddingVertical: 4, gap: 0 }}>
           {rows.map(({ key, label, value, icon: Icon }, i) => (
             <Press key={key} accessibilityLabel={label} onPress={() => setOpen(key)} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 54, borderTopWidth: i ? 1 : 0, borderColor: `${c.muted}30` }}>
@@ -193,27 +214,27 @@ export default function SettingsScreen() {
   }
 
   return (
-    <Screen title="Pengaturan" back wide>
+    <Screen title={tr('Pengaturan')} back wide>
       <Columns
         left={<>
           <Card>{profil}</Card>
           <Card>
-            <T bold>Tampilan</T>
+            <T bold>{tr('Tampilan')}</T>
             {tampilan}
           </Card>
         </>}
         right={<>
           <Card>
-            <T bold>Asisten AI</T>
+            <T bold>{tr('Asisten AI')}</T>
             {ai}
           </Card>
           <Card>
-            <T bold>Data</T>
+            <T bold>{tr('Data')}</T>
             {cadangan}
           </Card>
           {__DEV__ && (
             <Card>
-              <T bold>Data contoh</T>
+              <T bold>{tr('Data contoh')}</T>
               {contoh}
             </Card>
           )}

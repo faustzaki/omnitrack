@@ -4,7 +4,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { useNetInfo } from '@react-native-community/netinfo';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { History, Send, Trash2, Plus } from '../../src/modules/ui/icons';
-import { Button, NAV_SPACE, Press, Reveal, Row, Sheet, T, Title } from '../../src/modules/ui';
+import { Button, NAV_SPACE, Press, Reveal, Row, Sheet, T } from '../../src/modules/ui';
 import { Backdrop } from '../../src/modules/ui/Backdrop';
 import { AiLoader, Logo } from '../../src/modules/ui/Logo';
 import { useSettingsStore } from '../../src/stores/settingsStore';
@@ -20,6 +20,7 @@ import { localDate, newId, rupiah } from '../../src/lib/format';
 import { dataChanged, toast } from '../../src/lib/toast';
 import { useCompact, useLayout } from '../../src/lib/layout';
 import type { ChatMessage } from '../../src/types';
+import { tr, trName } from '../../src/lib/i18n';
 
 const PROMPTS = ['Pengeluaran terbesarku bulan ini apa?', 'Catat makan siang 25 ribu pakai GoPay', 'Buatkan budget dari pengeluaranku'];
 
@@ -35,7 +36,7 @@ function parseProposal(raw?: string | null): Proposal | null {
     const { type, amount, category, note } = p.data;
     return {
       actions: [{ aksi: 'tambah_transaksi', jenis: type, nominal: amount, kategori: category, catatan: note }],
-      steps: [{ title: `Tambah ${type === 'income' ? 'pemasukan' : 'pengeluaran'} ${rupiah(Number(amount))}`, detail: [category, note].filter(Boolean).join(' · ') }],
+      steps: [{ title: tr('Tambah {0} {1}', type === 'income' ? 'pemasukan' : 'pengeluaran', rupiah(Number(amount))), detail: [trName(category), note].filter(Boolean).join(' · ') }],
     };
   } catch {
     return null;
@@ -106,7 +107,7 @@ export default function AIScreen() {
     setSession(id);
   };
   const removeSession = (s: ChatSession) =>
-    confirm('Hapus sesi?', `"${s.title ?? 'Obrolan'}" beserta isinya akan dihapus.`, async () => {
+    confirm(tr('Hapus sesi?'), tr('"{0}" beserta isinya akan dihapus.', s.title ?? tr('Obrolan')), async () => {
       await clearChatHistory(s.id);
       if (s.id === session) setMessages([]);
       setSessions(await getChatSessions());
@@ -125,7 +126,7 @@ export default function AIScreen() {
       const steps = actions && planActions(actions, await loadFinance()).map(({ title, detail, danger }) => ({ title, detail, danger }));
       await push({ sender: 'ai', text: reply, is_preview: actions ? 1 : 0, preview_data: actions ? JSON.stringify({ actions, steps }) : null });
     } catch (error) {
-      await push({ sender: 'ai', text: `Gagal menjawab. ${error instanceof Error ? error.message : 'Tidak bisa menghubungi AI.'}` });
+      await push({ sender: 'ai', text: tr('Gagal menjawab. {0}', error instanceof Error ? error.message : tr('Tidak bisa menghubungi AI.')) });
     } finally {
       setTyping(false);
     }
@@ -146,24 +147,24 @@ export default function AIScreen() {
   const resolve = async (msg: ChatMessage, accept: boolean) => {
     // Tombol disembunyikan lebih dulu supaya tidak tersimpan dua kali.
     await setPending(msg.id, false);
-    if (!accept) return push({ sender: 'ai', text: 'Tidak jadi disimpan.' });
+    if (!accept) return push({ sender: 'ai', text: tr('Tidak jadi disimpan.') });
     try {
       const proposal = parseProposal(msg.preview_data);
-      if (!proposal) throw new Error('isi usulan tidak terbaca');
+      if (!proposal) throw new Error(tr('isi usulan tidak terbaca'));
       // Diperiksa ulang karena data bisa berubah sejak usulan dibuat.
       const plan = planActions(proposal.actions, await loadFinance());
       const undo = await runPlan(plan);
-      const total = plan.length > 1 ? `${plan.length} perubahan` : 'Perubahan';
-      toast.saved(`${total} berhasil tersimpan.`, async () => {
+      const total = plan.length > 1 ? tr('{0} perubahan', plan.length) : tr('Perubahan');
+      toast.saved(tr('{0} berhasil tersimpan.', total), async () => {
         await undo();
-        await push({ sender: 'ai', text: `${total} tadi sudah dibatalkan.` });
+        await push({ sender: 'ai', text: tr('{0} tadi sudah dibatalkan.', total) });
         await afterChange();
       });
-      await push({ sender: 'ai', text: `Tersimpan:\n${plan.map((s) => `- ${s.title}`).join('\n')}` });
+      await push({ sender: 'ai', text: tr('Tersimpan:\n{0}', plan.map((s) => `- ${s.title}`).join('\n')) });
       await afterChange();
     } catch (error) {
       await setPending(msg.id, true);
-      toast.error(`Belum tersimpan: ${error instanceof Error ? error.message : 'terjadi kesalahan'}.`);
+      toast.error(tr('Belum tersimpan: {0}.', error instanceof Error ? error.message : tr('terjadi kesalahan')));
     }
   };
 
@@ -173,12 +174,12 @@ export default function AIScreen() {
       <View style={{ flex: 1, width: '100%', maxWidth: 760, alignSelf: 'center' }}>
       <Row style={{ paddingHorizontal: 16, paddingBottom: 12 }}>
         <Logo ai size={36} />
-        <Title>OmniAI</Title>
-        <Press accessibilityLabel="Ganti sesi obrolan" hitSlop={10} onPress={openSessions}>
+        <View style={{ flex: 1 }} />
+        <Press accessibilityLabel={tr('Ganti sesi obrolan')} hitSlop={10} onPress={openSessions}>
           <History size={21} color={c.text} />
         </Press>
         {messages.length > 0 && (
-          <Press accessibilityLabel="Hapus obrolan" hitSlop={12} onPress={() => confirm('Hapus obrolan?', 'Semua pesan di sesi ini akan dihapus.', async () => { await clearChatHistory(session); setMessages([]); })}>
+          <Press accessibilityLabel={tr('Hapus obrolan')} hitSlop={12} onPress={() => confirm(tr('Hapus obrolan?'), tr('Semua pesan di sesi ini akan dihapus.'), async () => { await clearChatHistory(session); setMessages([]); })}>
             <Trash2 size={20} color={c.text} />
           </Press>
         )}
@@ -187,9 +188,9 @@ export default function AIScreen() {
       {messages.length === 0 && !typing ? (
         <View style={{ flex: 1, justifyContent: 'center', padding: 24, gap: 10 }}>
           <Logo ai size={84} />
-          <T size={24} display>Mau tanya atau catat apa?</T>
-          <T muted style={{ marginBottom: 6 }}>OmniAI bisa membaca datamu dan mengusulkan perubahan. Tidak ada yang tersimpan sebelum kamu setuju.</T>
-          {PROMPTS.map((p, i) => <Reveal key={p} index={i + 1}><Button label={p} variant="outline" disabled={offline} onPress={() => send(p)} /></Reveal>)}
+          <T size={28} title>{tr('Mau tanya atau catat apa?')}</T>
+          <T muted style={{ marginBottom: 6 }}>{tr('OmniAI bisa membaca datamu dan mengusulkan perubahan. Tidak ada yang tersimpan sebelum kamu setuju.')}</T>
+          {PROMPTS.map((p) => tr(p)).map((p, i) => <Reveal key={p} index={i + 1}><Button label={p} variant="outline" disabled={offline} onPress={() => send(p)} /></Reveal>)}
         </View>
       ) : (
         <FlatList
@@ -213,8 +214,8 @@ export default function AIScreen() {
                       </View>
                     ))}
                     <Row style={{ flexWrap: 'wrap', marginTop: 2 }}>
-                      <Button label="Batal" variant="outline" onPress={() => resolve(item, false)} />
-                      <Button label={proposal.steps.some((s) => s.danger) ? 'Ya, jalankan' : 'Simpan'} onPress={() => resolve(item, true)} />
+                      <Button label={tr('Batal')} variant="outline" onPress={() => resolve(item, false)} />
+                      <Button label={proposal.steps.some((s) => s.danger) ? tr('Ya, jalankan') : tr('Simpan')} onPress={() => resolve(item, true)} />
                     </Row>
                   </>
                 )}
@@ -230,27 +231,27 @@ export default function AIScreen() {
           onChangeText={setInput}
           editable={!offline}
           maxLength={500}
-          placeholder={offline ? 'Offline: AI butuh internet' : 'Ketik pesan…'}
+          placeholder={offline ? tr('Offline: AI butuh internet') : tr('Ketik pesan…')}
           placeholderTextColor={c.muted}
           onSubmitEditing={() => send(input)}
           returnKeyType="send"
           style={{ flex: 1, minHeight: 46, borderRadius: c.control, paddingHorizontal: 16, borderWidth: c.borderWidth, borderColor: c.border, backgroundColor: c.card, color: c.text, fontFamily: c.font.body, outlineColor: c.primary }}
         />
-        <Press accessibilityLabel="Kirim" disabled={!input.trim() || typing || offline} onPress={() => send(input)} style={{ width: 46, height: 46, borderRadius: c.control, alignItems: 'center', justifyContent: 'center', backgroundColor: c.primary, opacity: !input.trim() || offline ? 0.5 : 1 }}>
+        <Press accessibilityLabel={tr('Kirim')} disabled={!input.trim() || typing || offline} onPress={() => send(input)} style={{ width: 46, height: 46, borderRadius: c.control, alignItems: 'center', justifyContent: 'center', backgroundColor: c.primary, opacity: !input.trim() || offline ? 0.5 : 1 }}>
           <Send size={20} color={c.onPrimary} />
         </Press>
       </Row>
       </View>
 
-      <Sheet visible={!!sessions} title="Sesi obrolan" onClose={() => setSessions(null)}>
-        <Button label="Obrolan baru" icon={<Plus size={18} color={c.onPrimary} />} onPress={() => pick(newId())} />
+      <Sheet visible={!!sessions} title={tr('Sesi obrolan')} onClose={() => setSessions(null)}>
+        <Button label={tr('Obrolan baru')} icon={<Plus size={18} color={c.onPrimary} />} onPress={() => pick(newId())} />
         {sessions?.map((s) => (
           <Row key={s.id} style={{ padding: 12, borderRadius: Math.min(c.radius, 16), borderWidth: 1, borderColor: s.id === session ? c.primary : c.border }}>
-            <Press accessibilityLabel={`Buka sesi ${s.title ?? 'Obrolan'}`} onPress={() => pick(s.id)} style={{ flex: 1, minWidth: 0, gap: 2 }}>
-              <T bold={s.id === session} numberOfLines={1}>{s.title ?? 'Obrolan'}</T>
-              <T muted size={12}>{localDate(new Date(s.last))} · {s.total} pesan</T>
+            <Press accessibilityLabel={tr('Buka sesi {0}', s.title ?? tr('Obrolan'))} onPress={() => pick(s.id)} style={{ flex: 1, minWidth: 0, gap: 2 }}>
+              <T bold={s.id === session} numberOfLines={1}>{s.title ?? tr('Obrolan')}</T>
+              <T muted size={12}>{localDate(new Date(s.last))} · {tr('{0} pesan', s.total)}</T>
             </Press>
-            <Press accessibilityLabel="Hapus sesi" hitSlop={10} onPress={() => removeSession(s)}>
+            <Press accessibilityLabel={tr('Hapus sesi')} hitSlop={10} onPress={() => removeSession(s)}>
               <Trash2 size={18} color={c.muted} />
             </Press>
           </Row>

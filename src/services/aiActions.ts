@@ -3,6 +3,8 @@ import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, localDate, newId, parseDate, rup
 import type { Recurring, SavingGoal, Transaction } from '../types';
 import type { Finance } from './financeData';
 import { deleteSavingGoal, deleteSavingRecord, deleteTransaction, removeRow, saveRow } from './localDb';
+import { EN_DATA } from '../lib/en';
+import { tr, trName } from '../lib/i18n';
 
 // Jembatan antara OmniAI dan data lokal. AI hanya boleh mengusulkan: setiap usulan diperiksa
 // di sini, ditampilkan ke pengguna, dan baru dijalankan setelah pengguna menekan Simpan.
@@ -80,45 +82,46 @@ export const AI_TOOLS = [
 
 const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
 const lower = (v: unknown) => str(v).toLowerCase();
+/** Nama bawaan cocok dalam bahasa Indonesia maupun terjemahannya (Makanan, Food). */
+const sameName = (name: string, v: unknown) => !!str(v) && (name.toLowerCase() === lower(v) || (EN_DATA[name] ?? '').toLowerCase() === lower(v));
 const walletName = (d: Finance, id?: string | null) => d.wallets.find((w) => w.id === id)?.name ?? 'Tunai';
 
 function money(a: AiAction): number {
   const n = Math.round(Number(a.nominal));
-  if (!Number.isFinite(n) || n <= 0 || n > 1e12) throw new Error(`nominal untuk ${a.aksi} harus angka lebih dari 0`);
+  if (!Number.isFinite(n) || n <= 0 || n > 1e12) throw new Error(tr('nominal untuk {0} harus angka lebih dari 0', a.aksi));
   return n;
 }
 
 function day(v: unknown, fallback?: string): string {
   const s = str(v);
   if (!s && fallback) return fallback;
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || localDate(parseDate(s)) !== s) throw new Error(`tanggal "${s}" tidak sah, pakai YYYY-MM-DD`);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || localDate(parseDate(s)) !== s) throw new Error(tr('tanggal "{0}" tidak sah, pakai YYYY-MM-DD', s));
   return s;
 }
 
 function wallet(d: Finance, v: unknown): string {
-  const s = lower(v);
-  if (!s) return DEFAULT_WALLET_ID;
-  const found = d.wallets.find((w) => w.id === str(v) || w.name.toLowerCase() === s);
-  if (!found) throw new Error(`dompet "${str(v)}" tidak ada. Yang ada: ${d.wallets.map((w) => w.name).join(', ')}`);
+  if (!str(v)) return DEFAULT_WALLET_ID;
+  const found = d.wallets.find((w) => w.id === str(v) || sameName(w.name, v));
+  if (!found) throw new Error(tr('dompet "{0}" tidak ada. Yang ada: {1}', str(v), d.wallets.map((w) => w.name).join(', ')));
   return found.id;
 }
 
 function category(v: unknown, type: 'expense' | 'income'): string {
   const list = type === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
-  return list.find((k) => k.toLowerCase() === lower(v)) ?? (str(v).slice(0, 30) || (type === 'income' ? 'Pemasukan' : 'Lainnya'));
+  return list.find((k) => sameName(k, v)) ?? (str(v).slice(0, 30) || (type === 'income' ? 'Pemasukan' : 'Lainnya'));
 }
 
 function pick<T extends { id: string }>(rows: T[], a: AiAction, what: string): T {
   const row = rows.find((r) => r.id === str(a.id));
-  if (!row) throw new Error(`${what} dengan id "${str(a.id)}" tidak ditemukan`);
+  if (!row) throw new Error(tr('{0} dengan id "{1}" tidak ditemukan', what, str(a.id)));
   return row;
 }
 
 type Row = Record<string, string | number | null>;
 const restore = (table: Parameters<typeof saveRow>[0], row: object) => () => saveRow(table, row as Row);
-const label = (type: 'expense' | 'income') => (type === 'income' ? 'pemasukan' : 'pengeluaran');
+const label = (type: 'expense' | 'income') => trName(type === 'income' ? 'pemasukan' : 'pengeluaran');
 const describe = (d: Finance, t: Pick<Transaction, 'category' | 'note' | 'wallet_id' | 'date'>) =>
-  [t.category, t.note, walletName(d, t.wallet_id), t.date].filter(Boolean).join(' · ');
+  [trName(t.category), t.note, trName(walletName(d, t.wallet_id)), t.date].filter(Boolean).join(' · ');
 
 function planOne(a: AiAction, d: Finance): Plan {
   switch (a.aksi) {
@@ -126,7 +129,7 @@ function planOne(a: AiAction, d: Finance): Plan {
       const type = a.jenis === 'income' ? 'income' : 'expense';
       const row = { id: newId(), type, amount: money(a), category: category(a.kategori, type), note: str(a.catatan).slice(0, 120) || null, date: day(a.tanggal, localDate()), wallet_id: wallet(d, a.dompet) } as const;
       return {
-        title: `Tambah ${label(type)} ${rupiah(row.amount)}`,
+        title: tr('Tambah {0} {1}', label(type), rupiah(row.amount)),
         detail: describe(d, row),
         run: async () => { await saveRow('transactions', row); return () => deleteTransaction(row.id); },
       };
@@ -146,14 +149,14 @@ function planOne(a: AiAction, d: Finance): Plan {
       const changes = [
         old.type !== next.type && `${label(old.type)} → ${label(next.type)}`,
         old.amount !== next.amount && `${rupiah(old.amount)} → ${rupiah(next.amount)}`,
-        old.category !== next.category && `${old.category} → ${next.category}`,
-        old.note !== next.note && `${old.note || 'tanpa catatan'} → ${next.note || 'tanpa catatan'}`,
+        old.category !== next.category && `${trName(old.category)} → ${trName(next.category)}`,
+        old.note !== next.note && `${old.note || tr('tanpa catatan')} → ${next.note || tr('tanpa catatan')}`,
         old.date !== next.date && `${old.date} → ${next.date}`,
-        old.wallet_id !== next.wallet_id && `${walletName(d, old.wallet_id)} → ${walletName(d, next.wallet_id)}`,
+        old.wallet_id !== next.wallet_id && `${trName(walletName(d, old.wallet_id))} → ${trName(walletName(d, next.wallet_id))}`,
       ].filter(Boolean);
-      if (!changes.length) throw new Error('ubah_transaksi tidak mengubah apa pun');
+      if (!changes.length) throw new Error(tr('ubah_transaksi tidak mengubah apa pun'));
       return {
-        title: `Ubah ${old.note || old.category} (${old.date})`,
+        title: tr('Ubah {0} ({1})', old.note || old.category, old.date),
         detail: changes.join(' · '),
         run: async () => { await saveRow('transactions', next as unknown as Row); return restore('transactions', old); },
       };
@@ -161,7 +164,7 @@ function planOne(a: AiAction, d: Finance): Plan {
     case 'hapus_transaksi': {
       const old = pick(d.txs, a, 'transaksi');
       return {
-        title: `Hapus ${label(old.type)} ${rupiah(old.amount)}`,
+        title: tr('Hapus {0} {1}', label(old.type), rupiah(old.amount)),
         detail: describe(d, old),
         danger: true,
         run: async () => { await deleteTransaction(old.id); return restore('transactions', old); },
@@ -169,10 +172,10 @@ function planOne(a: AiAction, d: Finance): Plan {
     }
     case 'transfer': {
       const row = { id: newId(), from_wallet_id: wallet(d, a.dompet), to_wallet_id: wallet(d, a.dompet_tujuan), amount: money(a), date: day(a.tanggal, localDate()) };
-      if (row.from_wallet_id === row.to_wallet_id) throw new Error('dompet asal dan tujuan transfer harus berbeda');
+      if (row.from_wallet_id === row.to_wallet_id) throw new Error(tr('dompet asal dan tujuan transfer harus berbeda'));
       return {
-        title: `Transfer ${rupiah(row.amount)}`,
-        detail: `${walletName(d, row.from_wallet_id)} → ${walletName(d, row.to_wallet_id)} · ${row.date}`,
+        title: tr('Transfer {0}', rupiah(row.amount)),
+        detail: `${trName(walletName(d, row.from_wallet_id))} → ${trName(walletName(d, row.to_wallet_id))} · ${row.date}`,
         run: async () => { await saveRow('transfers', row); return () => removeRow('transfers', row.id); },
       };
     }
@@ -182,16 +185,16 @@ function planOne(a: AiAction, d: Finance): Plan {
       const old = d.budgets.find((b) => b.id === id);
       const amount = money(a);
       return {
-        title: `Budget ${name} ${rupiah(amount)} per bulan`,
-        detail: old ? `Sebelumnya ${rupiah(old.amount)}` : 'Budget baru',
+        title: tr('Budget {0} {1} per bulan', name, rupiah(amount)),
+        detail: old ? tr('Sebelumnya {0}', rupiah(old.amount)) : tr('Budget baru'),
         run: async () => { await saveRow('budgets', { id, category: name, amount }); return old ? restore('budgets', old) : () => removeRow('budgets', id); },
       };
     }
     case 'hapus_budget': {
-      const old = d.budgets.find((b) => b.id === str(a.id) || b.category.toLowerCase() === lower(a.kategori));
-      if (!old) throw new Error('budget yang mau dihapus tidak ditemukan');
+      const old = d.budgets.find((b) => b.id === str(a.id) || sameName(b.category, a.kategori));
+      if (!old) throw new Error(tr('budget yang mau dihapus tidak ditemukan'));
       return {
-        title: `Hapus budget ${old.category}`,
+        title: tr('Hapus budget {0}', old.category),
         detail: rupiah(old.amount),
         danger: true,
         run: async () => { await removeRow('budgets', old.id); return restore('budgets', old); },
@@ -199,11 +202,11 @@ function planOne(a: AiAction, d: Finance): Plan {
     }
     case 'tambah_target': {
       const title = str(a.nama).slice(0, 60);
-      if (!title) throw new Error('nama target tabungan wajib diisi');
+      if (!title) throw new Error(tr('nama target tabungan wajib diisi'));
       const row = { id: newId(), title, target_amount: money(a), source: 'Cash', target_date: str(a.tanggal) ? day(a.tanggal) : null, frequency: null, notes: null };
       return {
-        title: `Target tabungan ${title}`,
-        detail: `${rupiah(row.target_amount)}${row.target_date ? ` · sampai ${row.target_date}` : ''}`,
+        title: tr('Target tabungan {0}', title),
+        detail: row.target_date ? tr('{0} · sampai {1}', rupiah(row.target_amount), row.target_date) : rupiah(row.target_amount),
         run: async () => { await saveRow('saving_goals', row); return () => deleteSavingGoal(row.id); },
       };
     }
@@ -211,8 +214,8 @@ function planOne(a: AiAction, d: Finance): Plan {
       const { current_amount, ...old } = pick(d.goals, a, 'target tabungan');
       const records = d.records.filter((r) => r.saving_goal_id === old.id);
       return {
-        title: `Hapus target ${old.title}`,
-        detail: `Terkumpul ${rupiah(current_amount)}, kembali ke saldo Tunai`,
+        title: tr('Hapus target {0}', old.title),
+        detail: tr('Terkumpul {0}, kembali ke saldo Tunai', rupiah(current_amount)),
         danger: true,
         run: async () => {
           await deleteSavingGoal(old.id);
@@ -228,11 +231,11 @@ function planOne(a: AiAction, d: Finance): Plan {
       const row = { id: newId(), saving_goal_id: goal.id, amount: money(a), date: day(a.tanggal, localDate()) };
       // Aturannya sama dengan setoran manual di layar Tabungan.
       const remaining = goal.target_amount - goal.current_amount;
-      if (row.amount > d.balance) throw new Error(`saldo hanya ${rupiah(d.balance)}, tidak cukup untuk setoran ini`);
-      if (row.amount > remaining) throw new Error(`setoran melebihi sisa target (${rupiah(remaining)})`);
+      if (row.amount > d.balance) throw new Error(tr('saldo hanya {0}, tidak cukup untuk setoran ini', rupiah(d.balance)));
+      if (row.amount > remaining) throw new Error(tr('setoran melebihi sisa target ({0})', rupiah(remaining)));
       return {
-        title: `Setor ${rupiah(row.amount)} ke ${goal.title}`,
-        detail: `Dari Tunai · terkumpul jadi ${rupiah(goal.current_amount + row.amount)} dari ${rupiah(goal.target_amount)}`,
+        title: tr('Setor {0} ke {1}', rupiah(row.amount), goal.title),
+        detail: tr('Dari Tunai · terkumpul jadi {0} dari {1}', rupiah(goal.current_amount + row.amount), rupiah(goal.target_amount)),
         run: async () => { await saveRow('saving_records', row); return () => deleteSavingRecord(row.id); },
       };
     }
@@ -244,8 +247,8 @@ function planOne(a: AiAction, d: Finance): Plan {
         frequency: a.frekuensi === 'weekly' ? 'weekly' : 'monthly', next_date, anchor_day: parseDate(next_date).getDate(),
       };
       return {
-        title: `Jadwal ${row.note || row.category} ${rupiah(row.amount)}`,
-        detail: `${row.frequency === 'weekly' ? 'Mingguan' : 'Bulanan'} · mulai ${next_date} · ${walletName(d, row.wallet_id)}`,
+        title: tr('Jadwal {0} {1}', row.note || row.category, rupiah(row.amount)),
+        detail: tr('{0} · mulai {1} · {2}', row.frequency === 'weekly' ? 'Mingguan' : 'Bulanan', next_date, walletName(d, row.wallet_id)),
         run: async () => { await saveRow('recurring', row); return () => removeRow('recurring', row.id); },
       };
     }
@@ -254,8 +257,8 @@ function planOne(a: AiAction, d: Finance): Plan {
       const tx = { id: newId(), type: old.type, amount: old.amount, category: old.category, note: old.note, date: day(a.tanggal, localDate()), wallet_id: old.wallet_id };
       const next = nextDate(old.next_date, old.frequency, old.anchor_day);
       return {
-        title: `${old.type === 'income' ? 'Terima' : 'Bayar'} ${old.note || old.category} ${rupiah(old.amount)}`,
-        detail: `${walletName(d, old.wallet_id)} · jadwal berikutnya ${next}`,
+        title: tr(old.type === 'income' ? 'Terima {0} {1}' : 'Bayar {0} {1}', old.note || old.category, rupiah(old.amount)),
+        detail: tr('{0} · jadwal berikutnya {1}', walletName(d, old.wallet_id), next),
         run: async () => {
           await saveRow('transactions', tx);
           await saveRow('recurring', { ...old, next_date: next } as unknown as Row);
@@ -266,7 +269,7 @@ function planOne(a: AiAction, d: Finance): Plan {
     case 'hapus_rutin': {
       const old = pick(d.recurring, a, 'jadwal rutin');
       return {
-        title: `Hapus jadwal ${old.note || old.category}`,
+        title: tr('Hapus jadwal {0}', old.note || old.category),
         detail: `${rupiah(old.amount)} · ${old.next_date}`,
         danger: true,
         run: async () => { await removeRow('recurring', old.id); return restore('recurring', old); },
@@ -274,29 +277,29 @@ function planOne(a: AiAction, d: Finance): Plan {
     }
     case 'tambah_dompet': {
       const name = str(a.nama).slice(0, 30);
-      if (!name) throw new Error('nama dompet wajib diisi');
-      if (d.wallets.some((w) => w.name.toLowerCase() === name.toLowerCase())) throw new Error(`dompet "${name}" sudah ada`);
+      if (!name) throw new Error(tr('nama dompet wajib diisi'));
+      if (d.wallets.some((w) => w.name.toLowerCase() === name.toLowerCase())) throw new Error(tr('dompet "{0}" sudah ada', name));
       const row = { id: newId(), name, initial_balance: a.nominal === undefined || Number(a.nominal) === 0 ? 0 : money(a) };
       return {
-        title: `Tambah dompet ${name}`,
-        detail: `Saldo awal ${rupiah(row.initial_balance)}`,
+        title: tr('Tambah dompet {0}', name),
+        detail: tr('Saldo awal {0}', rupiah(row.initial_balance)),
         run: async () => { await saveRow('wallets', row); return () => removeRow('wallets', row.id); },
       };
     }
     default:
-      throw new Error(`aksi "${String((a as { aksi?: unknown }).aksi)}" tidak dikenal`);
+      throw new Error(tr('aksi "{0}" tidak dikenal', String((a as { aksi?: unknown }).aksi)));
   }
 }
 
 /** Memeriksa usulan terhadap data terbaru. Melempar galat yang bisa dibaca AI maupun pengguna. */
 export function planActions(raw: unknown, data: Finance): Plan[] {
-  if (!Array.isArray(raw) || raw.length === 0) throw new Error('daftar aksi kosong');
-  if (raw.length > MAX_ACTIONS) throw new Error(`maksimal ${MAX_ACTIONS} perubahan sekali usul`);
+  if (!Array.isArray(raw) || raw.length === 0) throw new Error(tr('daftar aksi kosong'));
+  if (raw.length > MAX_ACTIONS) throw new Error(tr('maksimal {0} perubahan sekali usul', MAX_ACTIONS));
   // Dua perubahan pada data yang sama saling menimpa; setoran boleh berulang.
   const seen = new Set<string>();
   for (const a of raw as AiAction[]) {
     const id = a?.aksi === 'setor_tabungan' ? '' : a?.aksi?.endsWith('_budget') ? `budget:${lower(a.kategori) || str(a.id)}` : str(a?.id);
-    if (id && seen.has(id)) throw new Error(`data "${id}" diubah lebih dari sekali dalam satu usulan`);
+    if (id && seen.has(id)) throw new Error(tr('data "{0}" diubah lebih dari sekali dalam satu usulan', id));
     if (id) seen.add(id);
   }
   return raw.map((a) => planOne(a as AiAction, data));
@@ -327,8 +330,8 @@ export function searchTransactions(args: Record<string, unknown>, d: Finance) {
       (!str(args.dari) || t.date >= str(args.dari)) &&
       (!str(args.sampai) || t.date <= str(args.sampai)) &&
       (!args.jenis || t.type === args.jenis) &&
-      (!str(args.kategori) || t.category.toLowerCase() === lower(args.kategori)) &&
-      (!str(args.dompet) || walletName(d, t.wallet_id).toLowerCase() === lower(args.dompet)) &&
+      (!str(args.kategori) || sameName(t.category, args.kategori)) &&
+      (!str(args.dompet) || sameName(walletName(d, t.wallet_id), args.dompet)) &&
       (!word || `${t.note ?? ''} ${t.category}`.toLowerCase().includes(word)),
   );
   const total = (type: string) => found.reduce((s, t) => (t.type === type ? s + t.amount : s), 0);

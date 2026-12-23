@@ -7,6 +7,7 @@ import { useTheme } from '../../constants/theme';
 import { closeToast, dataChanged, toast, useToast, type ToastData } from '../../lib/toast';
 import { flushToSupabase } from '../../services/syncQueue';
 import { Press, useMotion } from './motion';
+import { tr } from '../../lib/i18n';
 
 const DROP = { from: { opacity: 0, transform: [{ translateY: -24 }, { scale: 0.95 }] }, to: { opacity: 1, transform: [{ translateY: 0 }, { scale: 1 }] } };
 const POP = { '0%': { transform: [{ scale: 0 }] }, '70%': { transform: [{ scale: 1.25 }] }, '100%': { transform: [{ scale: 1 }] } };
@@ -35,10 +36,10 @@ function ToastCard({ data }: { data: ToastData }) {
       await data.undo?.();
       dataChanged();
       flushToSupabase();
-      toast.info('Dibatalkan.');
+      toast.info(tr('Dibatalkan.'));
     } catch (error) {
       console.error(error);
-      toast.error('Gagal mengurungkan.');
+      toast.error(tr('Gagal mengurungkan.'));
     }
   };
 
@@ -61,19 +62,19 @@ function ToastCard({ data }: { data: ToastData }) {
           <Animated.View style={[{ width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: color }, motion && { animationName: POP, animationDuration: 420, animationDelay: 120, animationFillMode: 'both' }]}>
             <Icon size={16} color={c.card} strokeWidth={2.4} />
           </Animated.View>
-          <Text style={{ flex: 1, color: c.text, fontFamily: c.font.medium, fontSize: 13 }}>{asking ? 'Yakin urungkan simpanan ini?' : data.message}</Text>
+          <Text style={{ flex: 1, color: c.text, fontFamily: c.font.medium, fontSize: 13 }}>{asking ? tr('Yakin urungkan simpanan ini?') : data.message}</Text>
         </View>
         {data.undo && (
           <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8 }}>
             {asking ? (
               <>
-                {action('Tidak', () => setAsking(false))}
-                {action('Ya, urungkan', undo, true)}
+                {action(tr('Tidak'), () => setAsking(false))}
+                {action(tr('Ya, urungkan'), undo, true)}
               </>
             ) : (
               <>
-                {action('Urungkan', () => setAsking(true))}
-                {action('Konfirmasi', closeToast, true)}
+                {action(tr('Urungkan'), () => setAsking(true))}
+                {action(tr('Konfirmasi'), closeToast, true)}
               </>
             )}
           </View>

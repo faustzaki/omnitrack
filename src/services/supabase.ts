@@ -1,41 +1,87 @@
 import 'react-native-url-polyfill/auto';
-import { createClient } from '@supabase/supabase-js';
-import * as SecureStore from 'expo-secure-store';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { create } from 'zustand';
+import { readSecret, writeSecret } from '../lib/secret';
+import { tr } from '../lib/i18n';
 
-import { Platform } from 'react-native';
+// Database cloud bersifat pilihan. Alamat dan kuncinya diisi pengguna di Pengaturan, bukan
+// ditanam di APK, karena APK-nya bisa diunduh siapa saja.
 
-const ExpoSecureStoreAdapter = {
-  getItem: (key: string) => {
-    if (Platform.OS === 'web') {
-      if (typeof localStorage === 'undefined') return Promise.resolve(null);
-      return Promise.resolve(localStorage.getItem(key));
-    }
-    return SecureStore.getItemAsync(key);
-  },
-  setItem: (key: string, value: string) => {
-    if (Platform.OS === 'web') {
-      if (typeof localStorage !== 'undefined') localStorage.setItem(key, value);
-      return Promise.resolve();
-    }
-    return SecureStore.setItemAsync(key, value);
-  },
-  removeItem: (key: string) => {
-    if (Platform.OS === 'web') {
-      if (typeof localStorage !== 'undefined') localStorage.removeItem(key);
-      return Promise.resolve();
-    }
-    return SecureStore.deleteItemAsync(key);
-  },
+const ENV = { url: process.env.EXPO_PUBLIC_SUPABASE_URL || '', key: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || '' };
+
+type Database = { url: string; key: string };
+
+/** Database yang diisi pengguna; kosong berarti memakai bawaan (kalau ada). */
+export const useDatabase = create<Database>(() => ({ url: '', key: '' }));
+
+let loading: Promise<void> | null = null;
+export function loadDatabase(): Promise<void> {
+  loading ??= (async () => {
+    const [url, key] = await Promise.all([readSecret('supabase-url'), readSecret('supabase-key')]);
+    if (url && key) useDatabase.setState({ url, key });
+  })();
+  return loading;
+}
+
+const active = (): Database => {
+  const saved = useDatabase.getState();
+  return saved.url ? saved : ENV;
 };
+export const hasBuiltInDatabase = !!(ENV.url && ENV.key);
 
-const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL as string;
-const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY as string;
+let cached: { id: string; client: SupabaseClient } | null = null;
 
-export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
-  auth: {
-    storage: ExpoSecureStoreAdapter,
-    autoRefreshToken: true,
-    persistSession: true,
-    detectSessionInUrl: false,
-  },
-});
+/** Null kalau database belum disambungkan; data tetap aman di perangkat. */
+export async function getSupabase(): Promise<SupabaseClient | null> {
+  await loadDatabase();
+  const { url, key } = active();
+  if (!url || !key) return null;
+  const id = `${url} ${key}`;
+  if (cached?.id !== id) cached = { id, client: createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } }) };
+  return cached.client;
+}
+
+export async function saveDatabase(url: string, key: string): Promise<void> {
+  await writeSecret('supabase-url', url);
+  await writeSecret('supabase-key', key);
+  useDatabase.setState({ url, key });
+}
+
+/** Kunci rahasia melewati semua aturan akses, jadi tidak boleh dipakai di aplikasi. */
+function isSecretKey(key: string): boolean {
+  if (key.startsWith('sb_secret_')) return true;
+  try {
+    return JSON.parse(atob(key.split('.')[1]!.replace(/-/g, '+').replace(/_/g, '/'))).role === 'service_role';
+  } catch {
+    return false;
+  }
+}
+
+/** Menerima alamat proyek apa adanya, termasuk dengan garis miring atau /rest/v1 di belakang. */
+export const cleanUrl = (raw: string) => raw.trim().match(/^https:\/\/[^/\s]+/)?.[0] ?? '';
+
+export type DatabaseCheck = { status: 'ok' | 'schema' | 'bad' | 'offline'; message: string };
+
+/** Membaca satu tabel, jadi yang diuji alamat, kunci, dan tabelnya sekaligus. Kosong: cek yang aktif. */
+export async function checkDatabase(typed?: Database): Promise<DatabaseCheck> {
+  await loadDatabase();
+  const { url, key } = typed ?? active();
+  if (!cleanUrl(url) || !key) return { status: 'bad', message: tr('Isi alamat proyek (https://…) dan kuncinya.') };
+  if (isSecretKey(key)) return { status: 'bad', message: tr('Itu kunci rahasia. Pakai kunci anon atau publishable.') };
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), 15000);
+  try {
+    const res = await fetch(`${cleanUrl(url)}/rest/v1/recurring?select=id&limit=1`, {
+      headers: { apikey: key, ...(key.startsWith('sb_') ? {} : { Authorization: `Bearer ${key}` }) },
+      signal: abort.signal,
+    });
+    if (res.ok) return { status: 'ok', message: tr('Database tersambung.') };
+    if (res.status === 404) return { status: 'schema', message: tr('Tersambung, tetapi tabelnya belum ada. Jalankan SQL-nya di Supabase, lalu cek lagi.') };
+    if (res.status === 401 || res.status === 403) return { status: 'bad', message: tr('Kunci ditolak. Salin ulang dari Supabase.') };
+    return { status: 'bad', message: tr('Database menjawab galat {0}. Coba lagi.', res.status) };
+  } catch {
+    return { status: 'offline', message: tr('Database tidak bisa dihubungi. Periksa alamat dan internet; proyek yang dijeda juga tidak menjawab.') };
+  } finally {
+    clearTimeout(timer);
+  }
+}

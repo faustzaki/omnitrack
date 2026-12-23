@@ -1,11 +1,12 @@
 import React from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
-import { TriangleAlert } from './icons';
+import { Info, TriangleAlert } from './icons';
 import { useTheme } from '../../constants/theme';
 import { useConfirm } from '../../lib/confirm';
 import { useToast } from '../../lib/toast';
 import { Press, useMotion } from './motion';
+import { tr } from '../../lib/i18n';
 
 const POP = { from: { opacity: 0, transform: [{ scale: 0.9 }] }, to: { opacity: 1, transform: [{ scale: 1 }] } };
 
@@ -18,22 +19,22 @@ export function ConfirmHost({ inSheet }: { inSheet?: boolean }) {
   if (!ask || (!inSheet && sheets > 0)) return null;
   const close = () => useConfirm.setState({ current: null });
 
-  const button = (label: string, onPress: () => void, danger?: boolean) => (
-    <Press onPress={onPress} style={{ flex: 1, minHeight: 46, alignItems: 'center', justifyContent: 'center', borderRadius: c.control, backgroundColor: danger ? c.red : c.card, borderWidth: c.borderWidth, borderColor: danger ? c.red : c.border }}>
-      <Text style={{ fontFamily: c.font.semibold, fontSize: 14, color: danger ? c.card : c.text }}>{label}</Text>
+  const button = (label: string, onPress: () => void, fill?: string) => (
+    <Press onPress={onPress} style={{ flex: 1, minHeight: 46, alignItems: 'center', justifyContent: 'center', borderRadius: c.control, backgroundColor: fill ?? c.card, borderWidth: c.borderWidth, borderColor: fill ?? c.border }}>
+      <Text style={{ fontFamily: c.font.semibold, fontSize: 14, color: !fill ? c.text : ask.danger ? c.card : c.onPrimary }}>{label}</Text>
     </Press>
   );
 
   const body = (
     <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center', padding: 24, zIndex: 90 }]}>
-      <Pressable accessibilityLabel="Batal" onPress={close} style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.55)' }]} />
+      <Pressable accessibilityLabel={tr('Batal')} onPress={close} style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.55)' }]} />
       <Animated.View accessibilityViewIsModal style={[{ width: '100%', maxWidth: 340, padding: 20, gap: 12, alignItems: 'center', backgroundColor: c.card, borderWidth: c.borderWidth, borderColor: c.border, borderRadius: c.radius, boxShadow: c.shadow }, motion && { animationName: POP, animationDuration: 220, animationTimingFunction: 'ease-out' }]}>
-        <TriangleAlert size={32} color={c.red} />
-        <Text style={{ fontFamily: c.font.display, fontSize: 20, color: c.text, textAlign: 'center' }}>{ask.title}</Text>
+        {ask.danger ? <TriangleAlert size={32} color={c.red} /> : <Info size={32} color={c.primary} />}
+        <Text style={{ fontFamily: c.font.title, fontSize: 21, color: c.text, textAlign: 'center' }}>{ask.title}</Text>
         <Text style={{ fontFamily: c.font.body, fontSize: 13, lineHeight: 19, color: c.muted, textAlign: 'center' }}>{ask.message}</Text>
         <View style={{ flexDirection: 'row', gap: 10, alignSelf: 'stretch' }}>
-          {button('Batal', close)}
-          {button(ask.yes, () => { close(); ask.onYes(); }, true)}
+          {button(tr('Batal'), close)}
+          {button(ask.yes, () => { close(); ask.onYes(); }, ask.danger ? c.red : c.primary)}
         </View>
       </Animated.View>
     </View>

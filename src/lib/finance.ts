@@ -1,6 +1,7 @@
 // Logika keuangan murni (tanpa React / database) supaya mudah dites.
 import { localDate, parseDate, rupiah } from './format';
 import type { Budget, Recurring, Transaction, Transfer, Wallet } from '../types';
+import { english, tr, trName } from './i18n';
 
 export const DEFAULT_WALLET_ID = 'cash';
 
@@ -77,20 +78,20 @@ export function buildInsights(input: {
 
   const spentToday = txs.filter((t) => t.type === 'expense' && t.date === today).reduce((s, t) => s + t.amount, 0);
   if (dailyLimit > 0 && spentToday > dailyLimit) {
-    out.push({ id: 'daily', level: 'danger', title: 'Lewat batas harian', body: `Hari ini sudah ${rupiah(spentToday)}, lebih ${rupiah(spentToday - dailyLimit)} dari batas.` });
+    out.push({ id: 'daily', level: 'danger', title: tr('Lewat batas harian'), body: tr('Hari ini sudah {0}, lebih {1} dari batas.', rupiah(spentToday), rupiah(spentToday - dailyLimit)) });
   }
 
   for (const b of budgets) {
     const used = cur.byCategory[b.category] ?? 0;
     const ratio = b.amount > 0 ? used / b.amount : 0;
-    if (ratio > 1) out.push({ id: `budget-${b.category}`, level: 'danger', title: `Budget ${b.category} jebol`, body: `Terpakai ${rupiah(used)} dari ${rupiah(b.amount)}.` });
-    else if (ratio >= 0.8) out.push({ id: `budget-${b.category}`, level: 'warn', title: `Budget ${b.category} hampir habis`, body: `Sisa ${rupiah(b.amount - used)} untuk bulan ini.` });
+    if (ratio > 1) out.push({ id: `budget-${b.category}`, level: 'danger', title: tr('Budget {0} jebol', b.category), body: tr('Terpakai {0} dari {1}.', rupiah(used), rupiah(b.amount)) });
+    else if (ratio >= 0.8) out.push({ id: `budget-${b.category}`, level: 'warn', title: tr('Budget {0} hampir habis', b.category), body: tr('Sisa {0} untuk bulan ini.', rupiah(b.amount - used)) });
   }
 
   const limit = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 3);
   const due = recurring.filter((r) => r.type === 'expense' && r.next_date <= localDate(limit));
   if (due.length > 0) {
-    out.push({ id: 'due', level: 'warn', title: `${due.length} tagihan jatuh tempo`, body: due.map((r) => `${r.note || r.category} ${rupiah(r.amount)}`).join(', ') });
+    out.push({ id: 'due', level: 'warn', title: tr('{0} tagihan jatuh tempo', due.length), body: due.map((r) => `${r.note || trName(r.category)} ${rupiah(r.amount)}`).join(', ') });
   }
 
   // Bandingkan dengan periode yang sama bulan lalu (tanggal 1 s/d hari ini).
@@ -101,7 +102,7 @@ export function buildInsights(input: {
     .filter((x) => x.before > 0 && x.v >= x.before * 1.3 && x.v - x.before >= 50000)
     .sort((a, b) => b.v - b.before - (a.v - a.before))[0];
   if (spike) {
-    out.push({ id: 'spike', level: 'warn', title: `${spike.c} naik ${Math.round((spike.v / spike.before - 1) * 100)}%`, body: `${rupiah(spike.v)} vs ${rupiah(spike.before)} di periode yang sama bulan lalu.` });
+    out.push({ id: 'spike', level: 'warn', title: tr('{0} naik {1}%', spike.c, Math.round((spike.v / spike.before - 1) * 100)), body: tr('{0} vs {1} di periode yang sama bulan lalu.', rupiah(spike.v), rupiah(spike.before)) });
   }
 
   // Proyeksi baru bermakna setelah beberapa hari data.
@@ -111,13 +112,13 @@ export function buildInsights(input: {
     const projected = balance - (cur.expense / day) * daysLeft;
     out.push(
       projected < 0
-        ? { id: 'forecast', level: 'danger', title: 'Saldo bisa habis sebelum akhir bulan', body: `Dengan pola sekarang, kurang sekitar ${rupiah(-projected)}.` }
-        : { id: 'forecast', level: 'info', title: 'Perkiraan akhir bulan', body: `Saldo kira-kira tersisa ${rupiah(projected)}.` },
+        ? { id: 'forecast', level: 'danger', title: tr('Saldo bisa habis sebelum akhir bulan'), body: tr('Dengan pola sekarang, kurang sekitar {0}.', rupiah(-projected)) }
+        : { id: 'forecast', level: 'info', title: tr('Perkiraan akhir bulan'), body: tr('Saldo kira-kira tersisa {0}.', rupiah(projected)) },
     );
   }
 
   if (cur.income > 0 && cur.expense <= cur.income * 0.8) {
-    out.push({ id: 'rate', level: 'good', title: 'Arus kas sehat', body: `${Math.round((1 - cur.expense / cur.income) * 100)}% pemasukan bulan ini masih utuh.` });
+    out.push({ id: 'rate', level: 'good', title: tr('Arus kas sehat'), body: tr('{0}% pemasukan bulan ini masih utuh.', Math.round((1 - cur.expense / cur.income) * 100)) });
   }
 
   const order = { danger: 0, warn: 1, info: 2, good: 3 };
@@ -125,28 +126,30 @@ export function buildInsights(input: {
 }
 
 const KEYWORDS: [string, RegExp][] = [
-  ['Makanan', /\b(makan|minum|kopi|sarapan|jajan|nasi|ayam|bakso|mie|snack|resto|warteg)\b/],
-  ['Transport', /\b(bensin|parkir|ojek|gojek|grab|tol|kereta|bus|angkot|servis motor)\b/],
-  ['Tagihan', /\b(listrik|air|wifi|internet|pulsa|kuota|kos|kontrakan|cicilan|langganan)\b/],
-  ['Kuliah', /\b(kuliah|buku|fotokopi|print|ukt|spp|kampus)\b/],
-  ['Kesehatan', /\b(obat|dokter|klinik|apotek|vitamin)\b/],
-  ['Hiburan', /\b(nonton|bioskop|game|konser|netflix|spotify|liburan)\b/],
-  ['Belanja', /\b(belanja|baju|sepatu|skincare|sabun|indomaret|alfamart|shopee|tokopedia)\b/],
-  ['Gaji', /\b(gaji|gajian)\b/],
-  ['Uang Saku', /\b(uang saku|kiriman|transferan)\b/],
-  ['Usaha', /\b(jual|jualan|narik|orderan)\b/],
+  ['Makanan', /\b(makan|minum|kopi|sarapan|jajan|nasi|ayam|bakso|mie|snack|resto|warteg|eat|breakfast|lunch|dinner|meal|food|drinks?|coffee|restaurant)\b/],
+  ['Transport', /\b(bensin|parkir|ojek|gojek|grab|tol|kereta|bus|angkot|servis motor|fuel|parking|taxi|train|toll)\b/],
+  ['Tagihan', /\b(listrik|air|wifi|internet|pulsa|kuota|kos|kontrakan|cicilan|langganan|electricity|water|rent|bills?|phone|subscription)\b/],
+  ['Kuliah', /\b(kuliah|buku|fotokopi|print|ukt|spp|kampus|college|books?|tuition|campus)\b/],
+  ['Kesehatan', /\b(obat|dokter|klinik|apotek|vitamin|medicine|doctor|clinic|pharmacy)\b/],
+  ['Hiburan', /\b(nonton|bioskop|game|konser|netflix|spotify|liburan|movies?|cinema|concert|holiday)\b/],
+  ['Belanja', /\b(belanja|baju|sepatu|skincare|sabun|indomaret|alfamart|shopee|tokopedia|shopping|clothes|shoes|groceries)\b/],
+  ['Gaji', /\b(gaji|gajian|salary|payday|paycheck)\b/],
+  ['Uang Saku', /\b(uang saku|kiriman|transferan|allowance)\b/],
+  ['Usaha', /\b(jual|jualan|narik|orderan|sold|sales?)\b/],
   ['Bonus', /\b(bonus|thr|tips|hadiah)\b/],
 ];
-const INCOME_WORDS = /\b(gaji|gajian|terima|dapat|dapet|bonus|thr|kiriman|transferan|jual|jualan|narik|pemasukan|uang saku|tips)\b/;
+const INCOME_WORDS = /\b(gaji|gajian|terima|dapat|dapet|bonus|thr|kiriman|transferan|jual|jualan|narik|pemasukan|uang saku|tips|salary|payday|paycheck|allowance|received|income|sold)\b/;
 
 /** "makan siang 25rb" / "gaji 3,5jt" menjadi draf transaksi. Null kalau tidak ada nominal. */
 export function parseQuickAdd(text: string) {
   const lower = text.toLowerCase();
-  const matches = [...lower.matchAll(/(?:\brp\.?\s*|\b)(\d+(?:[.,]\d+)*)\s*(ribu|rb|k|juta|jt)?\b/g)];
+  const matches = [...lower.matchAll(/(?:\brp\.?\s*|\b)(\d+(?:[.,]\d+)*)\s*(ribu|rb|k|thousand|juta|jt|million|mil|m)?\b/g)]
+    // "3m" berarti juta dalam bahasa Inggris, tetapi miliar dalam bahasa Indonesia.
+    .filter((m) => m[2] !== 'm' || english());
   const found = matches.map((m) => {
     const unit = m[2];
     const amount = unit
-      ? Math.round(parseFloat(m[1]!.replace(',', '.')) * (unit === 'jt' || unit === 'juta' ? 1e6 : 1e3))
+      ? Math.round(parseFloat(m[1]!.replace(',', '.')) * (/^(j|m)/.test(unit) ? 1e6 : 1e3))
       : Number(m[1]!.replace(/[.,]/g, ''));
     return { amount, hasUnit: !!unit, raw: m[0] };
   });

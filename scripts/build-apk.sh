@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Membuat APK rilis dari commit terakhir. Jalankan dari Git Bash: bash scripts/build-apk.sh
+# Memakai salinan bersih tanpa .env supaya API key tidak ikut ke APK yang dibagikan publik.
+set -euo pipefail
+
+SRC="$(git rev-parse --show-toplevel)"
+WORK="${WORK_DIR:-/c/omnitrack-build}"          # jalur pendek; build native Windows gagal di jalur panjang
+KEYS="${KEY_DIR:-$HOME/.omnitrack-keys}"        # kunci tanda tangan, JANGAN sampai hilang atau ter-commit
+export JAVA_HOME="${BUILD_JAVA_HOME:-$HOME/tools/jdk21}"
+export ANDROID_HOME="${ANDROID_HOME:-$LOCALAPPDATA/Android/Sdk}"
+
+[ -f "$KEYS/release.jks" ] && [ -f "$KEYS/password.txt" ] || { echo "Kunci tanda tangan tidak ada di $KEYS"; exit 1; }
+
+[ -d "$WORK/.git" ] || git clone -q "$SRC" "$WORK"
+cd "$WORK"
+git fetch -q origin && git checkout -q --detach "$(git -C "$SRC" rev-parse HEAD)"
+[ ! -e .env ] || { echo ".env tidak boleh ada di folder build"; exit 1; }
+
+npm ci --no-audit --no-fund
+CI=1 npx expo prebuild --platform android --clean --no-install
+
+cd android
+PASS="$(tr -d '\r\n' < "$KEYS/password.txt")"
+env "ORG_GRADLE_PROJECT_android.injected.signing.store.file=$(cygpath -m "$KEYS/release.jks")" \
+    "ORG_GRADLE_PROJECT_android.injected.signing.store.password=$PASS" \
+    "ORG_GRADLE_PROJECT_android.injected.signing.key.alias=omnitrack" \
+    "ORG_GRADLE_PROJECT_android.injected.signing.key.password=$PASS" \
+    ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g"
+
+VERSION="$(node -p "require('$(cygpath -m "$WORK")/app.json').expo.version")"
+cp app/build/outputs/apk/release/app-release.apk "$WORK/OmniTrack-$VERSION.apk"
+echo "Selesai: $WORK/OmniTrack-$VERSION.apk"

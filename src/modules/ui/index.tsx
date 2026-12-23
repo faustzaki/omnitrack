@@ -13,8 +13,9 @@ import { Backdrop, Grain, Halftone } from './Backdrop';
 import { Grow, Press, Reveal } from './motion';
 import { ToastHost } from './ToastHost';
 import { ConfirmHost } from './ConfirmHost';
-import { Logo, Wordmark } from './Logo';
+import { Logo } from './Logo';
 import { useToast } from '../../lib/toast';
+import { tr, trName } from '../../lib/i18n';
 
 export { Grow, Loop, Press, Reveal } from './motion';
 
@@ -50,15 +51,13 @@ export function Screen({ title, back, right, logo, wide, maxWidth = 640, childre
       >
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 40 }}>
           {back && !sidebar && (
-            <Press accessibilityLabel="Kembali" hitSlop={12} onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}>
+            <Press accessibilityLabel={tr('Kembali')} hitSlop={12} onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}>
               <ChevronLeft color={c.text} size={26} />
             </Press>
           )}
           {logo && <Logo size={30} />}
           {logo && title === 'OmniTrack' ? (
-            <View style={{ flex: 1 }}>
-              <Wordmark />
-            </View>
+            <View style={{ flex: 1 }} />
           ) : (
             <Title>{title}</Title>
           )}
@@ -118,11 +117,11 @@ export function Hero({ children }: { children: React.ReactNode }) {
   );
 }
 
-type TProps = { children: React.ReactNode; size?: number; muted?: boolean; bold?: boolean; display?: boolean; color?: string; style?: object; numberOfLines?: number };
-export function T({ children, size = 14, muted, bold, display, color, style, numberOfLines }: TProps) {
+type TProps = { children: React.ReactNode; size?: number; muted?: boolean; bold?: boolean; display?: boolean; title?: boolean; color?: string; style?: object; numberOfLines?: number };
+export function T({ children, size = 14, muted, bold, display, title, color, style, numberOfLines }: TProps) {
   const c = useTheme();
   return (
-    <Text numberOfLines={numberOfLines} style={[{ color: color ?? (muted ? c.muted : c.text), fontSize: size, fontFamily: display ? c.font.display : bold ? c.font.semibold : c.font.body, ...(display && { letterSpacing: size * -0.02 }) }, style]}>
+    <Text numberOfLines={numberOfLines} style={[{ color: color ?? (muted ? c.muted : c.text), fontSize: size, fontFamily: title ? c.font.title : display ? c.font.display : bold ? c.font.semibold : c.font.body, ...(display && { letterSpacing: size * -0.02 }) }, style]}>
       {children}
     </Text>
   );
@@ -136,7 +135,7 @@ export function Title({ children }: { children: string }) {
   const c = useTheme();
   const ink = c.dark && !c.flat;
   const web = ink && Platform.OS === 'web';
-  const style = { flexShrink: 1, color: c.text, fontSize: 28, letterSpacing: -0.6, fontFamily: c.font.display };
+  const style = { flexShrink: 1, color: c.text, fontSize: 30, letterSpacing: -0.5, fontFamily: c.font.title };
   const clip = { color: 'transparent', backgroundImage: `linear-gradient(20deg, rgb(${INK_FROM}) 12%, rgb(${INK_TO}) 58%)`, backgroundClip: 'text', WebkitBackgroundClip: 'text' } as object;
   // Di HP teks tidak bisa diisi gradien, jadi warnanya bergeser per huruf.
   const shade = (i: number) => {
@@ -220,7 +219,7 @@ export function Chips<V extends string>({ options, value, onChange }: { options:
   );
 }
 
-export const toOptions = (list: readonly string[]) => list.map((v) => ({ value: v, label: v }));
+export const toOptions = (list: readonly string[]) => list.map((v) => ({ value: v, label: trName(v) }));
 
 export function DateField({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
   const c = useTheme();
@@ -230,7 +229,7 @@ export function DateField({ label, value, onChange }: { label: string; value: st
     <View style={{ gap: 6 }}>
       <T size={12} muted>{label}</T>
       <Pressable onPress={() => setOpen(true)} style={{ minHeight: 46, justifyContent: 'center', borderWidth: c.borderWidth, borderColor: c.border, borderRadius: c.control, backgroundColor: c.field, paddingHorizontal: 14 }}>
-        <T size={15} muted={!value}>{value || 'Pilih tanggal'}</T>
+        <T size={15} muted={!value}>{value || tr('Pilih tanggal')}</T>
       </Pressable>
       {open && (
         <DateTimePicker
@@ -260,10 +259,10 @@ export function Sheet({ visible, title, onClose, children }: { visible: boolean;
   return (
     <Modal visible={visible} transparent animationType={desktop ? 'fade' : 'slide'} onRequestClose={onClose}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, justifyContent: desktop ? 'center' : 'flex-end' }}>
-        <Pressable accessibilityLabel="Tutup" onPress={onClose} style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.45)' }]} />
+        <Pressable accessibilityLabel={tr('Tutup')} onPress={onClose} style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.45)' }]} />
         <View style={[{ maxHeight: '85%', backgroundColor: c.card, borderColor: c.border, borderWidth: c.borderWidth, borderTopLeftRadius: c.radius, borderTopRightRadius: c.radius }, desktop && { width: 480, alignSelf: 'center', borderRadius: c.radius }]}>
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingBottom: insets.bottom + 20, gap: 12 }}>
-            <T size={22} display>{title}</T>
+            <T size={24} title>{title}</T>
             {children}
           </ScrollView>
         </View>

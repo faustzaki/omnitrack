@@ -32,14 +32,14 @@ export type Theme = {
   borderWidth: number;
   shadow?: string;
   backdrop: BackdropKind;
-  font: { body: string; medium: string; semibold: string; bold: string; display: string };
+  font: { body: string; medium: string; semibold: string; bold: string; display: string; /** Judul halaman dan pop up. */ title: string };
   /** Semua bidang satu warna, termasuk logo dan judul. */
   flat?: boolean;
 };
 
-const inter = { body: 'Inter', medium: 'Inter_Medium', semibold: 'Inter_SemiBold', bold: 'Inter_Bold', display: 'Inter_Bold' };
+const inter = { body: 'Inter', medium: 'Inter_Medium', semibold: 'Inter_SemiBold', bold: 'Inter_Bold', display: 'Inter_Bold', title: 'Newsreader' };
 // Sans yang bentuknya dekat dengan huruf aplikasi Claude.
-const schibsted = { body: 'Schibsted', medium: 'Schibsted_Medium', semibold: 'Schibsted_SemiBold', bold: 'Schibsted_Bold', display: 'Schibsted_SemiBold' };
+const schibsted = { body: 'Schibsted', medium: 'Schibsted_Medium', semibold: 'Schibsted_SemiBold', bold: 'Schibsted_Bold', display: 'Schibsted_SemiBold', title: 'Newsreader' };
 const grotesk = { body: 'Grotesk', medium: 'Grotesk_Medium', semibold: 'Grotesk_Bold', bold: 'Grotesk_Bold' };
 
 const bifrost: Theme = {
@@ -154,7 +154,7 @@ const bukukas: Theme = {
   control: 4,
   borderWidth: 1,
   backdrop: 'ruled',
-  font: { ...inter, display: 'Fraunces' },
+  font: { ...inter, display: 'Fraunces', title: 'Fraunces' },
 };
 
 const pasar: Theme = {
@@ -181,7 +181,7 @@ const pasar: Theme = {
   borderWidth: 2,
   shadow: '4px 4px 0px #17130B',
   backdrop: 'dots',
-  font: { ...grotesk, display: 'Archivo' },
+  font: { ...grotesk, display: 'Archivo', title: 'Archivo' },
 };
 
 const samudra: Theme = {
@@ -207,7 +207,7 @@ const samudra: Theme = {
   control: 14,
   borderWidth: 1,
   backdrop: 'glow',
-  font: { ...grotesk, display: 'Grotesk_Bold' },
+  font: { ...grotesk, display: 'Grotesk_Bold', title: 'Grotesk_Bold' },
 };
 
 /** Urutan tampil di Pengaturan. */
@@ -237,7 +237,9 @@ export function usePrefersDark() {
   return (mode === 'system' ? system : mode) === 'dark';
 }
 
+/** Ikut berlangganan bahasa, jadi komponen bertema tergambar ulang saat bahasa diganti. */
 export function useTheme(): Theme {
+  useSettingsStore((s) => s.language);
   const id = useSettingsStore((s) => s.themeId);
   return getTheme(id, usePrefersDark());
 }

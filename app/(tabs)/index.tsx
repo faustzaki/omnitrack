@@ -13,6 +13,7 @@ import { useSettingsStore } from '../../src/stores/settingsStore';
 import { loadAdvice } from '../../src/services/adviceCache';
 import { useCompact, useLayout } from '../../src/lib/layout';
 import { NotifBell } from '../../src/modules/shared/NotifBell';
+import { tr, trName } from '../../src/lib/i18n';
 
 export default function Dashboard() {
   const c = useTheme();
@@ -21,7 +22,7 @@ export default function Dashboard() {
   const compact = useCompact();
   const [open, setOpen] = useState(false);
   const { data } = useFinance();
-  const { userName, dailyTarget, autoAdvice, setHideBalance } = useSettingsStore();
+  const { language, userName, dailyTarget, autoAdvice, setHideBalance } = useSettingsStore();
   const { hidden, money, mask } = usePrivacy();
   const [advice, setAdvice] = useState<string[]>([]);
   const hasData = !!data && data.txs.length > 0;
@@ -34,13 +35,13 @@ export default function Dashboard() {
     }
     let alive = true;
     NetInfo.fetch().then(async (net) => {
-      const list = await loadAdvice(net.isConnected !== false);
+      const list = await loadAdvice(net.isConnected !== false, language);
       if (alive) setAdvice(list);
     });
     return () => {
       alive = false;
     };
-  }, [autoAdvice, hasData]);
+  }, [autoAdvice, hasData, language]);
 
   if (!data) return <Screen title="OmniTrack">{null}</Screen>;
 
@@ -52,17 +53,17 @@ export default function Dashboard() {
   const levelColor = { danger: c.red, warn: c.amber, info: c.primary, good: c.green };
 
   const menu = [
-    { label: 'Dompet', icon: WalletIcon, path: '/finance/wallets' },
-    { label: 'Budget', icon: Target, path: '/finance/budget' },
-    { label: 'Tabungan', icon: PiggyBank, path: '/finance/saving' },
-    { label: 'Rutin', icon: Repeat, path: '/finance/recurring' },
+    { label: tr('Dompet'), icon: WalletIcon, path: '/finance/wallets' },
+    { label: tr('Budget'), icon: Target, path: '/finance/budget' },
+    { label: tr('Tabungan'), icon: PiggyBank, path: '/finance/saving' },
+    { label: tr('Rutin'), icon: Repeat, path: '/finance/recurring' },
   ];
 
   const balance = (
     <View>
       <Row style={{ justifyContent: 'space-between' }}>
-        <T size={13} color={c.onHero}>Saldo total</T>
-        <Press accessibilityLabel={hidden ? 'Tampilkan saldo' : 'Sembunyikan saldo'} hitSlop={12} onPress={() => setHideBalance(!hidden)}>
+        <T size={13} color={c.onHero}>{tr('Saldo total')}</T>
+        <Press accessibilityLabel={hidden ? tr('Tampilkan saldo') : tr('Sembunyikan saldo')} hitSlop={12} onPress={() => setHideBalance(!hidden)}>
           {hidden ? <EyeOff size={20} color={c.onHero} /> : <Eye size={20} color={c.onHero} />}
         </Press>
       </Row>
@@ -80,13 +81,13 @@ export default function Dashboard() {
 
   if (compact) {
     return (
-      <Screen logo maxWidth={480} title={userName ? `Halo, ${userName}` : 'OmniTrack'} right={<NotifBell />}>
+      <Screen logo maxWidth={480} title={userName ? tr('Halo, {0}', userName) : 'OmniTrack'} right={<NotifBell />}>
         <Hero>
           {balance}
           <Row style={{ gap: 18 }}>
             {[
-              { label: 'Masuk bulan ini', value: month.income, icon: ArrowDownLeft },
-              { label: 'Keluar bulan ini', value: month.expense, icon: ArrowUpRight },
+              { label: tr('Masuk bulan ini'), value: month.income, icon: ArrowDownLeft },
+              { label: tr('Keluar bulan ini'), value: month.expense, icon: ArrowUpRight },
             ].map(({ label, value, icon: Icon }) => (
               <View key={label} accessible accessibilityLabel={`${label} ${money(value)}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                 <Icon size={15} color={c.onHero} />
@@ -99,17 +100,17 @@ export default function Dashboard() {
               <Progress ratio={spentToday / dailyTarget} color={c.onHero} track={`${c.onHero}2B`} />
               <T size={12} color={c.onHero}>
                 {spentToday > dailyTarget
-                  ? `Lewat ${money(spentToday - dailyTarget)} dari batas harian`
-                  : `Sisa hari ini ${money(dailyTarget - spentToday)}`}
+                  ? tr('Lewat {0} dari batas harian', money(spentToday - dailyTarget))
+                  : tr('Sisa hari ini {0}', money(dailyTarget - spentToday))}
               </T>
             </View>
           )}
         </Hero>
 
         {more > 0 && (
-          <Press accessibilityLabel="Lihat insight" onPress={() => setOpen(true)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, borderRadius: c.radius, backgroundColor: c.card, borderWidth: c.borderWidth, borderColor: c.border, boxShadow: c.shadow }}>
+          <Press accessibilityLabel={tr('Lihat insight')} onPress={() => setOpen(true)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, borderRadius: c.radius, backgroundColor: c.card, borderWidth: c.borderWidth, borderColor: c.border, boxShadow: c.shadow }}>
             <Idea size={18} color={top ? levelColor[top.level] : c.primary} />
-            <T bold size={13} numberOfLines={1} style={{ flex: 1 }}>{top?.title ?? 'Saran untukmu'}</T>
+            <T bold size={13} numberOfLines={1} style={{ flex: 1 }}>{top?.title ?? tr('Saran untukmu')}</T>
             {more > 1 && <T muted size={12}>+{more - 1}</T>}
             <ChevronRight size={18} color={c.muted} />
           </Press>
@@ -117,24 +118,24 @@ export default function Dashboard() {
 
         <Card>
           <Row>
-            <T bold style={{ flex: 1 }}>Terbaru</T>
+            <T bold style={{ flex: 1 }}>{tr('Terbaru')}</T>
             <Press hitSlop={8} onPress={() => router.navigate('/finance/history')}>
-              <T size={13} bold color={c.primary}>Semua</T>
+              <T size={13} bold color={c.primary}>{tr('Semua')}</T>
             </Press>
           </Row>
           {data.txs.slice(0, 4).map((t) => (
             <Row key={t.id}>
               <View style={{ flex: 1 }}>
-                <T numberOfLines={1}>{t.note || t.category}</T>
+                <T numberOfLines={1}>{t.note || trName(t.category)}</T>
                 <T muted size={12}>{t.date}</T>
               </View>
               <Amount value={t.amount} up={t.type === 'income'} sign />
             </Row>
           ))}
-          {data.txs.length === 0 && <Empty text="Belum ada transaksi. Ketuk + untuk mencatat." />}
+          {data.txs.length === 0 && <Empty text={tr('Belum ada transaksi. Ketuk + untuk mencatat.')} />}
         </Card>
 
-        <Sheet visible={open} title="Insight" onClose={() => setOpen(false)}>
+        <Sheet visible={open} title={tr('Insight')} onClose={() => setOpen(false)}>
           {insights.slice(0, 4).map(insightRow)}
           {advice.map((a, i) => (
             <T key={i} size={13}>• {mask(a)}</T>
@@ -147,13 +148,13 @@ export default function Dashboard() {
   return (
     <Screen
       wide
-      title={userName ? `Halo, ${userName}` : desktop ? 'Beranda' : 'OmniTrack'}
+      title={userName ? tr('Halo, {0}', userName) : desktop ? tr('Beranda') : 'OmniTrack'}
       logo={!desktop}
       right={
         <Row style={{ gap: 14 }}>
           <NotifBell />
           {!desktop && (
-            <Press accessibilityLabel="Pengaturan" hitSlop={10} onPress={() => router.navigate('/settings')}>
+            <Press accessibilityLabel={tr('Pengaturan')} hitSlop={10} onPress={() => router.navigate('/settings')}>
               <Settings color={c.text} size={22} />
             </Press>
           )}
@@ -166,8 +167,8 @@ export default function Dashboard() {
         {balance}
         <Row>
           {[
-            { label: 'Masuk bulan ini', value: month.income, icon: ArrowDownLeft },
-            { label: 'Keluar bulan ini', value: month.expense, icon: ArrowUpRight },
+            { label: tr('Masuk bulan ini'), value: month.income, icon: ArrowDownLeft },
+            { label: tr('Keluar bulan ini'), value: month.expense, icon: ArrowUpRight },
           ].map(({ label, value, icon: Icon }) => (
             <View key={label} style={{ flex: 1 }}>
               <Row style={{ gap: 4 }}>
@@ -182,8 +183,8 @@ export default function Dashboard() {
           <View style={{ gap: 6 }}>
             <T size={12} color={c.onHero}>
               {spentToday > dailyTarget
-                ? `Lewat ${money(spentToday - dailyTarget)} dari batas harian ${money(dailyTarget)}`
-                : `Hari ini ${money(spentToday)} dari batas ${money(dailyTarget)}`}
+                ? tr('Lewat {0} dari batas harian {1}', money(spentToday - dailyTarget), money(dailyTarget))
+                : tr('Hari ini {0} dari batas {1}', money(spentToday), money(dailyTarget))}
             </T>
             <Progress ratio={spentToday / dailyTarget} color={c.onHero} track={`${c.onHero}2B`} />
           </View>
@@ -191,8 +192,8 @@ export default function Dashboard() {
       </Hero>
 
       <Row>
-        <Button label="Scan struk" icon={<Camera size={18} color={c.onPrimary} />} style={{ flex: 1 }} onPress={() => router.navigate({ pathname: '/finance/transaction', params: { scan: String(Date.now()) } })} />
-        <Button label="Catat manual" variant="outline" style={{ flex: 1 }} onPress={() => router.navigate('/finance/transaction')} />
+        <Button label={tr('Scan struk')} icon={<Camera size={18} color={c.onPrimary} />} style={{ flex: 1 }} onPress={() => router.navigate({ pathname: '/finance/transaction', params: { scan: String(Date.now()) } })} />
+        <Button label={tr('Catat manual')} variant="outline" style={{ flex: 1 }} onPress={() => router.navigate('/finance/transaction')} />
       </Row>
 
       {!desktop && <Row>
@@ -209,7 +210,7 @@ export default function Dashboard() {
         <Card>
           <Row>
             <Idea size={18} color={c.primary} />
-            <T bold>Insight untukmu</T>
+            <T bold>{tr('Insight untukmu')}</T>
           </Row>
           {insights.slice(0, 4).map((i) => (
             <View key={i.id} style={{ borderLeftWidth: 3, borderColor: levelColor[i.level], paddingLeft: 10 }}>
@@ -225,21 +226,21 @@ export default function Dashboard() {
 
       <Card>
         <Row>
-          <T bold style={{ flex: 1 }}>Transaksi terbaru</T>
+          <T bold style={{ flex: 1 }}>{tr('Transaksi terbaru')}</T>
           <Press hitSlop={8} onPress={() => router.navigate('/finance/history')}>
-            <T size={13} bold color={c.primary}>Semua</T>
+            <T size={13} bold color={c.primary}>{tr('Semua')}</T>
           </Press>
         </Row>
         {data.txs.slice(0, 5).map((t) => (
           <Row key={t.id}>
             <View style={{ flex: 1 }}>
-              <T numberOfLines={1}>{t.note || t.category}</T>
-              <T muted size={12}>{t.category} · {t.date}</T>
+              <T numberOfLines={1}>{t.note || trName(t.category)}</T>
+              <T muted size={12}>{trName(t.category)} · {t.date}</T>
             </View>
             <Amount value={t.amount} up={t.type === 'income'} sign />
           </Row>
         ))}
-        {data.txs.length === 0 && <Empty text="Belum ada transaksi. Coba scan struk pertamamu." />}
+        {data.txs.length === 0 && <Empty text={tr('Belum ada transaksi. Coba scan struk pertamamu.')} />}
       </Card>
         </>}
       />

@@ -13,6 +13,7 @@ import { confirm } from '../../src/lib/confirm';
 import { toast } from '../../src/lib/toast';
 import type { Recurring } from '../../src/types';
 import { walletOptions } from '../../src/modules/ui/WalletBadge';
+import { tr, trName } from '../../src/lib/i18n';
 
 type Draft = { type: 'expense' | 'income'; amount: number; category: string; note: string; frequency: 'weekly' | 'monthly'; next_date: string; wallet: string; custom: string };
 const empty = (): Draft => ({ type: 'expense', amount: 0, category: 'Tagihan', note: '', frequency: 'monthly', next_date: localDate(), wallet: DEFAULT_WALLET_ID, custom: '' });
@@ -35,14 +36,14 @@ export default function RecurringScreen() {
 
   const save = async () => {
     if (!draft) return;
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(draft.next_date)) return toast.error('Format tanggal YYYY-MM-DD.');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(draft.next_date)) return toast.error(tr('Format tanggal YYYY-MM-DD.'));
     const id = newId();
     const category = (draft.category === 'Lainnya' && draft.custom.trim()) || draft.category;
     await saveRow('recurring', {
       id, type: draft.type, amount: draft.amount, category, note: draft.note.trim() || null,
       wallet_id: draft.wallet, frequency: draft.frequency, next_date: draft.next_date, anchor_day: parseDate(draft.next_date).getDate(),
     });
-    toast.saved('Jadwal rutin berhasil tersimpan.', async () => {
+    toast.saved(tr('Jadwal rutin berhasil tersimpan.'), async () => {
       await removeRow('recurring', id);
       await syncRecurringReminders((await loadFinance()).recurring);
     });
@@ -56,7 +57,7 @@ export default function RecurringScreen() {
       const txId = newId();
       await insertTransaction({ id: txId, user_id: 'default-user', type: r.type, amount: r.amount, category: r.category, note: r.note, date: today, wallet_id: r.wallet_id });
       await saveRow('recurring', { id: r.id, type: r.type, amount: r.amount, category: r.category, note: r.note, wallet_id: r.wallet_id, frequency: r.frequency, next_date: nextDate(r.next_date, r.frequency, r.anchor_day), anchor_day: r.anchor_day, created_at: r.created_at });
-      toast.saved('Tercatat, jadwal berikutnya diperbarui.', async () => {
+      toast.saved(tr('Tercatat, jadwal berikutnya diperbarui.'), async () => {
         await deleteTransaction(txId);
         await saveRow('recurring', { id: r.id, type: r.type, amount: r.amount, category: r.category, note: r.note, wallet_id: r.wallet_id, frequency: r.frequency, next_date: r.next_date, anchor_day: r.anchor_day, created_at: r.created_at });
         await syncRecurringReminders((await loadFinance()).recurring);
@@ -68,45 +69,45 @@ export default function RecurringScreen() {
   };
 
   return (
-    <Screen title="Transaksi rutin" back wide>
+    <Screen title={tr('Transaksi rutin')} back wide>
       <Grid>
       {items.map((r) => (
         <Card key={r.id} style={focus === r.id ? { borderColor: c.primary, borderWidth: 2 } : undefined}>
           <Row style={{ justifyContent: 'space-between' }}>
             <View style={{ flex: 1 }}>
-              <T bold>{r.note || r.category}</T>
+              <T bold>{r.note || trName(r.category)}</T>
               <T size={12} color={r.next_date <= today ? c.amber : c.muted}>
-                {r.frequency === 'monthly' ? 'Bulanan' : 'Mingguan'} · berikutnya {r.next_date}
+                {r.frequency === 'monthly' ? tr('Bulanan') : tr('Mingguan')} {tr('· berikutnya')} {r.next_date}
               </T>
             </View>
             <Amount value={r.amount} up={r.type === 'income'} />
           </Row>
           <Row>
-            <Button label={r.type === 'expense' ? 'Sudah dibayar' : 'Sudah diterima'} style={{ flex: 1 }} disabled={busy} onPress={() => record(r)} />
-            <Button label="Hapus" variant="danger" onPress={() => confirm('Hapus jadwal?', r.note || r.category, async () => { await removeRow('recurring', r.id); done(); })} />
+            <Button label={r.type === 'expense' ? tr('Sudah dibayar') : tr('Sudah diterima')} style={{ flex: 1 }} disabled={busy} onPress={() => record(r)} />
+            <Button label={tr('Hapus')} variant="danger" onPress={() => confirm(tr('Hapus jadwal?'), r.note || trName(r.category), async () => { await removeRow('recurring', r.id); done(); })} />
           </Row>
         </Card>
       ))}
       </Grid>
-      {items.length === 0 && <Card><Empty text="Tambahkan tagihan atau gaji rutin supaya diingatkan." /></Card>}
-      <Button label="Tambah jadwal" variant="outline" onPress={() => setDraft(empty())} />
+      {items.length === 0 && <Card><Empty text={tr('Tambahkan tagihan atau gaji rutin supaya diingatkan.')} /></Card>}
+      <Button label={tr('Tambah jadwal')} variant="outline" onPress={() => setDraft(empty())} />
 
-      <Sheet visible={!!draft} title="Jadwal rutin" onClose={() => setDraft(null)}>
+      <Sheet visible={!!draft} title={tr('Jadwal rutin')} onClose={() => setDraft(null)}>
         {draft && (
           <>
-            <Chips options={[{ value: 'expense', label: 'Pengeluaran' }, { value: 'income', label: 'Pemasukan' }]} value={draft.type} onChange={(type) => setDraft({ ...draft, type, category: type === 'expense' ? 'Tagihan' : 'Gaji' })} />
-            <Input label="Nama" placeholder="Kos, Wifi, Gaji, …" value={draft.note} onChangeText={(note) => setDraft({ ...draft, note })} />
-            <MoneyInput label="Nominal (Rp)" value={draft.amount} onChange={(amount) => setDraft({ ...draft, amount })} />
-            <T size={12} muted>Kategori</T>
+            <Chips options={[{ value: 'expense', label: tr('Pengeluaran') }, { value: 'income', label: tr('Pemasukan') }]} value={draft.type} onChange={(type) => setDraft({ ...draft, type, category: type === 'expense' ? 'Tagihan' : 'Gaji' })} />
+            <Input label={tr('Nama')} placeholder={tr('Kos, Wifi, Gaji, …')} value={draft.note} onChangeText={(note) => setDraft({ ...draft, note })} />
+            <MoneyInput label={tr('Nominal (Rp)')} value={draft.amount} onChange={(amount) => setDraft({ ...draft, amount })} />
+            <T size={12} muted>{tr('Kategori')}</T>
             <Chips options={toOptions(draft.type === 'expense' ? EXPENSE_CATEGORIES : [...INCOME_CATEGORIES, 'Lainnya'])} value={draft.category} onChange={(category) => setDraft({ ...draft, category })} />
             {draft.category === 'Lainnya' && (
-              <Input label="Kategori lain" placeholder="Cicilan, Asuransi, Arisan, …" value={draft.custom} onChangeText={(custom) => setDraft({ ...draft, custom })} maxLength={30} />
+              <Input label={tr('Kategori lain')} placeholder={tr('Cicilan, Asuransi, Arisan, …')} value={draft.custom} onChangeText={(custom) => setDraft({ ...draft, custom })} maxLength={30} />
             )}
-            <T size={12} muted>Dompet</T>
+            <T size={12} muted>{tr('Dompet')}</T>
             <Chips options={walletOptions(data?.wallets ?? [])} value={draft.wallet} onChange={(wallet) => setDraft({ ...draft, wallet })} />
-            <Chips options={[{ value: 'monthly', label: 'Bulanan' }, { value: 'weekly', label: 'Mingguan' }]} value={draft.frequency} onChange={(frequency) => setDraft({ ...draft, frequency })} />
-            <DateField label="Jatuh tempo berikutnya" value={draft.next_date} onChange={(next_date) => setDraft({ ...draft, next_date })} />
-            <Button label="Simpan" disabled={draft.amount <= 0} onPress={save} />
+            <Chips options={[{ value: 'monthly', label: tr('Bulanan') }, { value: 'weekly', label: tr('Mingguan') }]} value={draft.frequency} onChange={(frequency) => setDraft({ ...draft, frequency })} />
+            <DateField label={tr('Jatuh tempo berikutnya')} value={draft.next_date} onChange={(next_date) => setDraft({ ...draft, next_date })} />
+            <Button label={tr('Simpan')} disabled={draft.amount <= 0} onPress={save} />
           </>
         )}
       </Sheet>
