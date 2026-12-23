@@ -15,7 +15,7 @@ OmniTrack adalah aplikasi tracking keuangan pribadi. Data disimpan di HP dulu, l
 
 ## Setup
 
-Jalankan `supabase/migrations/001_finance.sql` sekali di Supabase, lalu isi `.env`:
+Untuk development, isi `.env` (semuanya boleh kosong; database dan API key juga bisa diisi dari Pengaturan):
 
 ```
 EXPO_PUBLIC_SUPABASE_URL=
