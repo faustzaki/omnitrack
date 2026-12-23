@@ -56,6 +56,61 @@ export function nextDate(date: string, frequency: Recurring['frequency'], anchor
   return localDate(new Date(d.getFullYear(), d.getMonth() + 1, Math.min(anchorDay, lastDay)));
 }
 
+export interface SafeToSpend {
+  /** Jatah untuk hari ini, sebelum dikurangi belanja hari ini. */
+  perDay: number;
+  /** Sisa jatah hari ini; negatif berarti lewat. */
+  left: number;
+  spentToday: number;
+  /** Uang di awal hari, tagihan sampai `until`, dan sisihan tabungan. */
+  money: number;
+  bills: number;
+  savings: number;
+  days: number;
+  /** Hari terakhir yang harus ditutup uang ini. */
+  until: string;
+  /** Benar kalau batasnya pemasukan rutin berikutnya, bukan akhir bulan. */
+  untilIncome: boolean;
+}
+
+/** Uang yang boleh dipakai hari ini tanpa mengganggu tagihan dan target tabungan. */
+export function safeToSpend(input: {
+  balance: number;
+  txs: Pick<Transaction, 'type' | 'amount' | 'date'>[];
+  recurring: Pick<Recurring, 'type' | 'amount' | 'frequency' | 'next_date' | 'anchor_day'>[];
+  goals: { target_amount: number; current_amount: number; target_date: string | null }[];
+  now?: Date;
+}): SafeToSpend {
+  const { balance, txs, recurring, goals, now = new Date() } = input;
+  const today = localDate(now);
+  const addDays = (n: number) => localDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() + n));
+  const daysTo = (date: string) => Math.round((parseDate(date).getTime() - parseDate(today).getTime()) / 86400000);
+
+  // Uang harus cukup sampai sehari sebelum pemasukan rutin berikutnya, atau sampai akhir bulan.
+  const income = recurring.filter((r) => r.type === 'income' && r.next_date > today && r.next_date <= addDays(35)).map((r) => r.next_date).sort()[0];
+  const until = income ? addDays(daysTo(income) - 1) : localDate(new Date(now.getFullYear(), now.getMonth() + 1, 0));
+  const days = daysTo(until) + 1;
+
+  let bills = 0;
+  for (const r of recurring) {
+    if (r.type !== 'expense') continue;
+    for (let date = r.next_date; date <= until; date = nextDate(date, r.frequency, r.anchor_day)) bills += r.amount;
+  }
+
+  let savings = 0;
+  for (const g of goals) {
+    const rest = g.target_amount - g.current_amount;
+    if (rest <= 0 || !g.target_date || !/^\d{4}-\d{2}-\d{2}$/.test(g.target_date)) continue;
+    savings += rest * Math.min(1, days / Math.max(1, daysTo(g.target_date) + 1));
+  }
+
+  const spentToday = txs.filter((t) => t.type === 'expense' && t.date === today).reduce((n, t) => n + t.amount, 0);
+  const money = balance + spentToday;
+  // Dibulatkan ke bawah ke ratusan supaya angkanya enak dipakai.
+  const perDay = Math.max(0, Math.floor((money - bills - savings) / days / 100) * 100);
+  return { perDay, left: perDay - spentToday, spentToday, money, bills, savings: Math.round(savings), days, until, untilIncome: !!income };
+}
+
 export interface Insight {
   id: string;
   level: 'danger' | 'warn' | 'good' | 'info';
@@ -140,9 +195,48 @@ const KEYWORDS: [string, RegExp][] = [
 ];
 const INCOME_WORDS = /\b(gaji|gajian|terima|dapat|dapet|bonus|thr|kiriman|transferan|jual|jualan|narik|pemasukan|uang saku|tips|salary|payday|paycheck|allowance|received|income|sold)\b/;
 
+const INCOME_CATEGORIES = ['Gaji', 'Uang Saku', 'Usaha', 'Bonus'];
+
+export function guessCategory(type: 'income' | 'expense', text: string): string {
+  const lower = text.toLowerCase();
+  const hit = KEYWORDS.find(([c, re]) => INCOME_CATEGORIES.includes(c) === (type === 'income') && re.test(lower));
+  return hit?.[0] ?? (type === 'income' ? 'Pemasukan' : 'Lainnya');
+}
+
+const UNITS: Record<string, number> = { nol: 0, satu: 1, dua: 2, tiga: 3, empat: 4, lima: 5, enam: 6, tujuh: 7, delapan: 8, sembilan: 9 };
+const NUMBER_WORD = 'nol|satu|dua|tiga|empat|lima|enam|tujuh|delapan|sembilan|sepuluh|sebelas|seratus|seribu|sejuta|setengah|belas|puluh|ratus|ribu|juta';
+const NUMBER_RUN = new RegExp(`(?<![\\w.,])(?:\\d+|${NUMBER_WORD})(?:\\s+(?:\\d+|${NUMBER_WORD}))+(?![\\w])|\\b(?:seratus|seribu|sejuta)\\b`, 'g');
+
+/** "dua puluh lima ribu" menjadi "25000". Angka kecil seperti "dua kopi" dibiarkan. */
+export function wordsToNumbers(text: string): string {
+  return text.replace(NUMBER_RUN, (run) => {
+    const words = run.split(/\s+/);
+    // "25 ribu" sudah dibaca parseQuickAdd; "2 25000" bukan satu bilangan.
+    if (words.every((w) => /^\d+$/.test(w))) return run;
+    let total = 0;
+    let group = 0; // di bawah seribu
+    let last = 0;
+    let half = false;
+    for (const w of words) {
+      if (w === 'setengah') half = true;
+      else if (w === 'sepuluh' || w === 'sebelas') { group += w === 'sepuluh' ? 10 : 11; last = 0; }
+      else if (w === 'seratus') { group += 100; last = 0; }
+      else if (w === 'belas') { group += 10; last = 0; }
+      else if (w === 'puluh' || w === 'ratus') { group += last * ((w === 'puluh' ? 10 : 100) - 1); last = 0; }
+      else if (w === 'ribu' || w === 'juta' || w === 'seribu' || w === 'sejuta') {
+        const scale = w.endsWith('juta') ? 1e6 : 1e3;
+        total += ((w.startsWith('se') ? 1 : group) + (half ? 0.5 : 0)) * scale;
+        group = 0; last = 0; half = false;
+      } else { last = /^\d/.test(w) ? Number(w) : UNITS[w]!; group += last; }
+    }
+    const value = total + group;
+    return value >= 100 ? String(value) : run;
+  });
+}
+
 /** "makan siang 25rb" / "gaji 3,5jt" menjadi draf transaksi. Null kalau tidak ada nominal. */
 export function parseQuickAdd(text: string) {
-  const lower = text.toLowerCase();
+  const lower = wordsToNumbers(text.toLowerCase());
   const matches = [...lower.matchAll(/(?:\brp\.?\s*|\b)(\d+(?:[.,]\d+)*)\s*(ribu|rb|k|thousand|juta|jt|million|mil|m)?\b/g)]
     // "3m" berarti juta dalam bahasa Inggris, tetapi miliar dalam bahasa Indonesia.
     .filter((m) => m[2] !== 'm' || english());
@@ -158,12 +252,10 @@ export function parseQuickAdd(text: string) {
   if (!best || best.amount <= 0) return null;
 
   const type: 'income' | 'expense' = INCOME_WORDS.test(lower) ? 'income' : 'expense';
-  const allowed = type === 'income' ? ['Gaji', 'Uang Saku', 'Usaha', 'Bonus'] : null;
-  const hit = KEYWORDS.find(([c, re]) => re.test(lower) && (allowed ? allowed.includes(c) : !['Gaji', 'Uang Saku', 'Usaha', 'Bonus'].includes(c)));
   return {
     type,
     amount: best.amount,
-    category: hit?.[0] ?? (type === 'income' ? 'Pemasukan' : 'Lainnya'),
+    category: guessCategory(type, lower),
     note: lower.replace(best.raw, ' ').replace(/\s+/g, ' ').trim(),
   };
 }

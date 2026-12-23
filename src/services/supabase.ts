@@ -29,6 +29,8 @@ const active = (): Database => {
 };
 export const hasBuiltInDatabase = !!(ENV.url && ENV.key);
 
+const SESSION_STORE = { getItem: async (k: string) => (await readSecret(k)) || null, setItem: writeSecret, removeItem: (k: string) => writeSecret(k, '') };
+
 let cached: { id: string; client: SupabaseClient } | null = null;
 
 /** Null kalau database belum disambungkan; data tetap aman di perangkat. */
@@ -37,7 +39,11 @@ export async function getSupabase(): Promise<SupabaseClient | null> {
   const { url, key } = active();
   if (!url || !key) return null;
   const id = `${url} ${key}`;
-  if (cached?.id !== id) cached = { id, client: createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } }) };
+  if (cached?.id !== id) {
+    // Sesi disimpan terenkripsi dan diperbarui saat dipakai, jadi tidak perlu penyegar di latar.
+    const auth = { storage: SESSION_STORE, storageKey: `session-${new URL(url).host}`, persistSession: true, autoRefreshToken: false, detectSessionInUrl: false };
+    cached = { id, client: createClient(url, key, { auth }) };
+  }
   return cached.client;
 }
 

@@ -22,6 +22,10 @@ interface SettingsState {
   readNotifs: string[];
   /** Versi APK terakhir yang sudah ditawarkan. */
   offeredVersion: string;
+  /** Minta sidik jari atau PIN saat aplikasi dibuka. */
+  appLock: boolean;
+  /** Baca notifikasi bank menjadi draf transaksi. */
+  autoCapture: boolean;
   autoAdvice: boolean;
   dailyTarget: number;
   grabTarget: number;
@@ -39,6 +43,8 @@ interface SettingsState {
   setHideBalance: (hide: boolean) => void;
   markRead: (ids: string[]) => void;
   setOfferedVersion: (version: string) => void;
+  setAppLock: (enabled: boolean) => void;
+  setAutoCapture: (enabled: boolean) => void;
   setAutoAdvice: (enabled: boolean) => void;
   setDailyTarget: (target: number) => void;
   setGrabTarget: (target: number) => void;
@@ -97,6 +103,8 @@ export const useSettingsStore = create<SettingsState>()(
       hideBalance: false,
       readNotifs: [],
       offeredVersion: '',
+      appLock: false,
+      autoCapture: false,
       autoAdvice: true,
       dailyTarget: 100000,
       grabTarget: 150000,
@@ -115,6 +123,8 @@ export const useSettingsStore = create<SettingsState>()(
       // Dibatasi karena SecureStore hanya muat data kecil.
       markRead: (ids) => set((s) => ({ readNotifs: [...new Set([...ids, ...s.readNotifs])].slice(0, 40) })),
       setOfferedVersion: (offeredVersion) => set({ offeredVersion }),
+      setAppLock: (appLock) => set({ appLock }),
+      setAutoCapture: (autoCapture) => set({ autoCapture }),
       setAutoAdvice: (autoAdvice) => set({ autoAdvice }),
       setDailyTarget: (dailyTarget) => set({ dailyTarget }),
       setGrabTarget: (grabTarget) => set({ grabTarget }),

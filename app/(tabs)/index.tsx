@@ -3,16 +3,18 @@ import { View } from 'react-native';
 import { useRouter } from 'expo-router';
 import NetInfo from '@react-native-community/netinfo';
 import { ArrowDownLeft, ArrowUpRight, Camera, ChevronRight, Eye, EyeOff, PiggyBank, Repeat, Settings, Target, Wallet as WalletIcon, Idea } from '../../src/modules/ui/icons';
-import { Amount, Button, Card, Columns, Empty, Hero, Press, Progress, Row, Screen, Sheet, T } from '../../src/modules/ui';
+import { Amount, Button, Card, Columns, Empty, Hero, Press, Row, Screen, Sheet, T } from '../../src/modules/ui';
 import { useTheme } from '../../src/constants/theme';
 import { useFinance } from '../../src/services/financeData';
 import { buildInsights, monthKey, monthSummary } from '../../src/lib/finance';
-import { localDate } from '../../src/lib/format';
 import { usePrivacy } from '../../src/lib/privacy';
 import { useSettingsStore } from '../../src/stores/settingsStore';
 import { loadAdvice } from '../../src/services/adviceCache';
 import { useCompact, useLayout } from '../../src/lib/layout';
 import { NotifBell } from '../../src/modules/shared/NotifBell';
+import { SafeToday } from '../../src/modules/shared/SafeToday';
+import { DetectedCard } from '../../src/modules/shared/DetectedCard';
+import { syncWidget } from '../../src/services/widget';
 import { tr, trName } from '../../src/lib/i18n';
 
 export default function Dashboard() {
@@ -43,12 +45,14 @@ export default function Dashboard() {
     };
   }, [autoAdvice, hasData, language]);
 
+  useEffect(() => {
+    if (data) syncWidget(data);
+  }, [data, hidden, language]);
+
   if (!data) return <Screen logo title="OmniTrack">{null}</Screen>;
 
   const now = new Date();
   const month = monthSummary(data.txs, monthKey(now));
-  const today = localDate(now);
-  const spentToday = data.txs.filter((t) => t.type === 'expense' && t.date === today).reduce((s, t) => s + t.amount, 0);
   const insights = buildInsights({ txs: data.txs, budgets: data.budgets, recurring: data.recurring, balance: data.balance, dailyLimit: dailyTarget, now });
   const levelColor = { danger: c.red, warn: c.amber, info: c.primary, good: c.green };
 
@@ -95,17 +99,10 @@ export default function Dashboard() {
               </View>
             ))}
           </Row>
-          {dailyTarget > 0 && (
-            <View style={{ gap: 6 }}>
-              <Progress ratio={spentToday / dailyTarget} color={c.onHero} track={`${c.onHero}2B`} />
-              <T size={12} color={c.onHero}>
-                {spentToday > dailyTarget
-                  ? tr('Lewat {0} dari batas harian', money(spentToday - dailyTarget))
-                  : tr('Sisa hari ini {0}', money(dailyTarget - spentToday))}
-              </T>
-            </View>
-          )}
+          <SafeToday data={data} />
         </Hero>
+
+        <DetectedCard data={data} />
 
         {more > 0 && (
           <Press accessibilityLabel={tr('Lihat insight')} onPress={() => setOpen(true)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, borderRadius: c.radius, backgroundColor: c.card, borderWidth: c.borderWidth, borderColor: c.border, boxShadow: c.shadow }}>
@@ -179,17 +176,10 @@ export default function Dashboard() {
             </View>
           ))}
         </Row>
-        {dailyTarget > 0 && (
-          <View style={{ gap: 6 }}>
-            <T size={12} color={c.onHero}>
-              {spentToday > dailyTarget
-                ? tr('Lewat {0} dari batas harian {1}', money(spentToday - dailyTarget), money(dailyTarget))
-                : tr('Hari ini {0} dari batas {1}', money(spentToday), money(dailyTarget))}
-            </T>
-            <Progress ratio={spentToday / dailyTarget} color={c.onHero} track={`${c.onHero}2B`} />
-          </View>
-        )}
+        <SafeToday data={data} />
       </Hero>
+
+      <DetectedCard data={data} />
 
       <Row>
         <Button label={tr('Scan struk')} icon={<Camera size={18} color={c.onPrimary} />} style={{ flex: 1 }} onPress={() => router.navigate({ pathname: '/finance/transaction', params: { scan: String(Date.now()) } })} />

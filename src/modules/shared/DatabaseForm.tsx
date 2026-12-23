@@ -8,7 +8,7 @@ import { checkDatabase, cleanUrl, hasBuiltInDatabase, loadDatabase, saveDatabase
 import { Button, Input, Press, Row, T } from '../ui';
 import { Check, CircleAlert } from '../ui/icons';
 
-const SQL_URL = 'https://github.com/faustzaki/omnitrack/blob/v1.1.0/supabase/schema.sql';
+const SQL_URL = 'https://github.com/faustzaki/omnitrack/blob/v1.2.0/supabase/schema.sql';
 
 /** Menyambungkan aplikasi ke proyek Supabase milik pengguna. */
 export function DatabaseForm({ onConnected }: { onConnected: () => void }) {

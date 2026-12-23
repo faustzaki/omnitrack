@@ -19,12 +19,15 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
 import { ThemeProvider, DarkTheme, DefaultTheme } from '@react-navigation/native';
 import NetInfo from '@react-native-community/netinfo';
-import { View } from 'react-native';
+import { AppState, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import * as Notifications from 'expo-notifications';
 import { initDB } from '../src/services/localDb';
 import { checkOnLaunch } from '../src/services/appUpdate';
-import { useAutoSync } from '../src/services/syncQueue';
+import { refreshCapture } from '../src/services/autoCapture';
+import { syncWidget } from '../src/services/widget';
+import { LockGate } from '../src/modules/shared/LockGate';
+import { flushToSupabase, useAutoSync } from '../src/services/syncQueue';
 import { loadFinance } from '../src/services/financeData';
 import { syncRecurringReminders, syncSavingReminders } from '../src/services/notificationService';
 import { BottomNav } from '../src/modules/shared/BottomNav';
@@ -83,13 +86,27 @@ export default function RootLayout() {
         checkOnLaunch();
         // Jadwalkan ulang pengingat setelah tabel siap.
         await syncSavingReminders();
-        await syncRecurringReminders((await loadFinance()).recurring);
+        refreshCapture();
+        const data = await loadFinance();
+        syncWidget(data);
+        await syncRecurringReminders(data.recurring);
+        flushToSupabase();
       })
       .catch((err) => {
         console.error('Failed to initialize DB:', err);
         setReady(true);
       });
   }, []);
+
+  // Notifikasi bank dibaca saat kembali ke aplikasi; widget disegarkan saat ditinggalkan.
+  useEffect(() => {
+    if (!ready) return;
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') refreshCapture();
+      else if (state === 'background') loadFinance().then(syncWidget).catch(console.error);
+    });
+    return () => sub.remove();
+  }, [ready]);
 
   useEffect(
     () =>
@@ -110,6 +127,7 @@ export default function RootLayout() {
     <ThemeProvider value={{ ...base, colors: { ...base.colors, background: c.bg } }}>
       <GestureHandlerRootView style={{ flex: 1, backgroundColor: c.bg, flexDirection: sidebar ? 'row' : 'column' }}>
         <StatusBar style={c.dark ? 'light' : 'dark'} />
+        <LockGate>
         {sidebar && <SideNav />}
         <View style={{ flex: 1, minWidth: 0 }}>
           <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg }, animation: 'none' }} />
@@ -118,6 +136,7 @@ export default function RootLayout() {
         <WebScrollbar />
         <ToastHost />
         <ConfirmHost />
+        </LockGate>
       </GestureHandlerRootView>
     </ThemeProvider>
   );

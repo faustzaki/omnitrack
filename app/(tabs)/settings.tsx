@@ -3,7 +3,7 @@ import { Platform, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import * as WebBrowser from 'expo-web-browser';
 import * as Haptics from 'expo-haptics';
-import { ChevronRight, Database, FlaskConical, Info, Palette, Chat, User } from '../../src/modules/ui/icons';
+import { ChevronRight, Database, Flash, FlaskConical, Info, Palette, Chat, User } from '../../src/modules/ui/icons';
 import { Button, Card, Chips, Columns, Input, MoneyInput, Press, Row, Screen, Sheet, T, Toggle } from '../../src/modules/ui';
 import { ThemePicker } from '../../src/modules/shared/ThemePicker';
 import { ApiKeyForm } from '../../src/modules/shared/ApiKeyForm';
@@ -12,7 +12,12 @@ import { getTheme, useTheme } from '../../src/constants/theme';
 import { useCompact } from '../../src/lib/layout';
 import { rupiah } from '../../src/lib/format';
 import { clearAllData, getPendingSync, upsertSettings } from '../../src/services/localDb';
-import { flushToSupabase } from '../../src/services/syncQueue';
+import { syncNow, useCloudUser } from '../../src/services/cloudAccount';
+import { SYNC_TABLES } from '../../src/services/syncQueue';
+import { CloudAccount } from '../../src/modules/shared/CloudAccount';
+import { AutoCaptureForm } from '../../src/modules/shared/AutoCaptureForm';
+import { captureSupported } from '../../src/services/autoCapture';
+import { canLock, lockSupported, unlock } from '../../src/services/appLock';
 import { hasBuiltInDatabase, useDatabase } from '../../src/services/supabase';
 import { appVersion, checkNow } from '../../src/services/appUpdate';
 import { DatabaseForm } from '../../src/modules/shared/DatabaseForm';
@@ -21,11 +26,8 @@ import { syncRecurringReminders, syncSavingReminders } from '../../src/services/
 import { confirm } from '../../src/lib/confirm';
 import { hasDummyData, removeDummyData, seedDummyChat, seedDummyData } from '../../src/services/devSeed';
 import { toast } from '../../src/lib/toast';
-import type { SyncableTable } from '../../src/types';
 import { tr, type Language } from '../../src/lib/i18n';
 import { loadFinance } from '../../src/services/financeData';
-
-const TABLES: SyncableTable[] = ['wallets', 'transactions', 'transfers', 'budgets', 'recurring', 'grab_logs', 'tasks', 'saving_goals', 'saving_records', 'settings'];
 
 const PERSONALITIES = [
   { value: 'bijak' as const, label: 'Pelatih Bijak', desc: 'Ramah, suportif, penuh motivasi.' },
@@ -40,15 +42,16 @@ export default function SettingsScreen() {
   const s = useSettingsStore();
   const c = useTheme();
   const compact = useCompact();
-  const [open, setOpen] = useState<'profil' | 'tampilan' | 'ai' | 'data' | 'contoh' | 'tentang' | null>(null);
+  const [open, setOpen] = useState<'profil' | 'tampilan' | 'otomatis' | 'ai' | 'data' | 'contoh' | 'tentang' | null>(null);
   const [pending, setPending] = useState(0);
   const [syncing, setSyncing] = useState(false);
   const [checking, setChecking] = useState(false);
   const connected = !!useDatabase((d) => d.url) || hasBuiltInDatabase;
+  const cloudUser = useCloudUser((u) => u.email);
 
   const countPending = useCallback(async () => {
     try {
-      const rows = await Promise.all(TABLES.map((t) => getPendingSync(t)));
+      const rows = await Promise.all(SYNC_TABLES.map((t) => getPendingSync(t)));
       setPending(rows.reduce((n, r) => n + r.length, 0));
     } catch {}
   }, []);
@@ -65,15 +68,25 @@ export default function SettingsScreen() {
 
   const sync = async () => {
     setSyncing(true);
-    const ok = await flushToSupabase();
+    const { ok, message } = await syncNow();
     await countPending();
     setSyncing(false);
-    if (ok) toast.success(tr('Semua data sudah tersinkron'));
-    else toast.error(tr('Sebagian data belum tersinkron. Cek databasenya.'));
+    if (ok) toast.success(message);
+    else toast.error(message);
+  };
+
+  const changeLock = async (on: boolean) => {
+    try {
+      if (on && !(await canLock())) return toast.error(tr('Pasang dulu sidik jari, PIN, atau pola di setelan HP-mu.'));
+      // Berlaku dua arah: mematikan kunci juga harus oleh pemiliknya.
+      if (await unlock()) s.setAppLock(on);
+    } catch {
+      toast.error(tr('Kunci aplikasi tidak bisa diubah di HP ini.'));
+    }
   };
 
   const wipe = () =>
-    confirm(tr('Hapus semua data?'), tr('Semua transaksi, dompet, budget, tabungan, dan chat di HP ini akan dihapus permanen.'), () =>
+    confirm(tr('Hapus semua data?'), tr('Semua transaksi, dompet, budget, tabungan, dan chat di HP ini akan dihapus permanen.') + (cloudUser ? ` ${tr('Salinan di cloud tetap ada dan kembali saat kamu menyinkronkan.')}` : ''), () =>
       confirm(tr('Konfirmasi terakhir'), tr('Tidak bisa dibatalkan.'), async () => {
         await clearAllData();
         await syncSavingReminders();
@@ -112,6 +125,15 @@ export default function SettingsScreen() {
     <>
       <Input label={tr('Nama')} value={s.userName} onChangeText={s.setUserName} />
       <MoneyInput label={tr('Batas pengeluaran harian (Rp, 0 = tanpa batas)')} value={s.dailyTarget} onChange={(n) => { s.setDailyTarget(n); persist({ dailyTarget: n }); }} />
+      {lockSupported && (
+        <>
+          <Row style={{ justifyContent: 'space-between' }}>
+            <T>{tr('Kunci aplikasi')}</T>
+            <Toggle label={tr('Kunci aplikasi')} value={s.appLock} onChange={changeLock} />
+          </Row>
+          <T muted size={12}>{tr('Minta sidik jari, wajah, atau PIN HP saat dibuka.')}</T>
+        </>
+      )}
     </>
   );
 
@@ -153,10 +175,16 @@ export default function SettingsScreen() {
 
   const cadangan = (
     <>
-      <DatabaseForm onConnected={sync} />
+      <DatabaseForm onConnected={countPending} />
+      {connected && (
+        <>
+          <View style={{ height: 1, backgroundColor: c.border, marginVertical: 4 }} />
+          <CloudAccount onSynced={countPending} />
+        </>
+      )}
       <View style={{ height: 1, backgroundColor: c.border, marginVertical: 4 }} />
-      <T muted size={12}>{!connected ? tr('Belum ada database. Data hanya tersimpan di perangkat ini.') : pending > 0 ? tr('{0} data belum tersinkron ke cloud', pending) : tr('Semua data sudah tersinkron')}</T>
-      <Button label={syncing ? tr('Menyinkronkan…') : tr('Sinkronkan sekarang')} variant="outline" disabled={syncing || !connected} onPress={sync} />
+      <T muted size={12}>{!connected ? tr('Belum ada database. Data hanya tersimpan di perangkat ini.') : !cloudUser ? tr('Belum masuk. Data hanya tersimpan di perangkat ini.') : pending > 0 ? tr('{0} data belum tersinkron ke cloud', pending) : tr('Semua data sudah tersinkron')}</T>
+      <Button label={syncing ? tr('Menyinkronkan…') : tr('Sinkronkan sekarang')} variant="outline" disabled={syncing || !connected || !cloudUser} onPress={sync} />
       <Row>
         <Button label={tr('Ekspor')} variant="outline" style={{ flex: 1 }} onPress={exportBackupData} />
         <Button label={tr('Impor')} variant="outline" style={{ flex: 1 }} onPress={() => importBackupData(countPending)} />
@@ -187,8 +215,9 @@ export default function SettingsScreen() {
     const rows = [
       { key: 'profil' as const, label: tr('Profil & batas harian'), value: s.userName || (s.dailyTarget ? rupiah(s.dailyTarget) : tr('Belum diisi')), icon: User, body: profil },
       { key: 'tampilan' as const, label: tr('Tampilan'), value: tr(getTheme(s.themeId, false).name), icon: Palette, body: tampilan },
+      ...(captureSupported ? [{ key: 'otomatis' as const, label: tr('Catat otomatis'), value: s.autoCapture ? tr('Aktif') : tr('Mati'), icon: Flash, body: <AutoCaptureForm /> }] : []),
       { key: 'ai' as const, label: tr('Asisten AI'), value: tr(PERSONALITIES.find((p) => p.value === s.aiPersonality)?.label ?? ''), icon: Chat, body: ai },
-      { key: 'data' as const, label: tr('Data & cadangan'), value: !connected ? tr('Hanya di perangkat') : pending > 0 ? tr('{0} belum sinkron', pending) : tr('Tersinkron'), icon: Database, body: cadangan },
+      { key: 'data' as const, label: tr('Data & cadangan'), value: !connected || !cloudUser ? tr('Hanya di perangkat') : pending > 0 ? tr('{0} belum sinkron', pending) : tr('Tersinkron'), icon: Database, body: cadangan },
       ...(__DEV__ ? [{ key: 'contoh' as const, label: tr('Data contoh'), value: 'Development', icon: FlaskConical, body: contoh }] : []),
       { key: 'tentang' as const, label: tr('Tentang'), value: appVersion, icon: Info, body: tentang },
     ];
@@ -224,6 +253,7 @@ export default function SettingsScreen() {
           </Card>
         </>}
         right={<>
+          {captureSupported && <Card><AutoCaptureForm /></Card>}
           <Card>
             <T bold>{tr('Asisten AI')}</T>
             {ai}

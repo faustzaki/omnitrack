@@ -1,0 +1,54 @@
+import React, { useEffect } from 'react';
+import { AppState, Linking, View } from 'react-native';
+import { useTheme } from '../../constants/theme';
+import { tr } from '../../lib/i18n';
+import { refreshCapture, useCapture } from '../../services/autoCapture';
+import { native } from '../../services/native';
+import { useSettingsStore } from '../../stores/settingsStore';
+import { Button, Row, T, Toggle } from '../ui';
+import { Check, CircleAlert } from '../ui/icons';
+
+/** Menyalakan pembacaan notifikasi bank dan menuntun pemberian izinnya. */
+export function AutoCaptureForm() {
+  const c = useTheme();
+  const { autoCapture, setAutoCapture } = useSettingsStore();
+  const allowed = useCapture((s) => s.allowed);
+
+  useEffect(() => {
+    refreshCapture();
+    const sub = AppState.addEventListener('change', (s) => { if (s === 'active') refreshCapture(); });
+    return () => sub.remove();
+  }, []);
+
+  const change = (on: boolean) => {
+    setAutoCapture(on);
+    refreshCapture();
+    if (on && !useCapture.getState().allowed) native?.openNotificationAccess();
+  };
+
+  return (
+    <View style={{ gap: 10 }}>
+      <Row style={{ justifyContent: 'space-between' }}>
+        <T bold style={{ flex: 1 }}>{tr('Catat dari notifikasi bank')}</T>
+        <Toggle label={tr('Catat dari notifikasi bank')} value={autoCapture} onChange={change} />
+      </Row>
+      <T muted size={12}>{tr('Pembayaran dari GoPay, OVO, DANA, ShopeePay, BCA, BRI, Mandiri, BNI, Jago, SeaBank, dan lainnya muncul sebagai draf di beranda. Notifikasinya hanya dibaca di HP ini, dan aplikasi lain diabaikan.')}</T>
+      {autoCapture && (allowed ? (
+        <Row style={{ gap: 8 }}>
+          <Check size={17} color={c.green} />
+          <T size={13} color={c.green} style={{ flex: 1 }}>{tr('Aktif. Izin notifikasi sudah diberikan.')}</T>
+        </Row>
+      ) : (
+        <>
+          <Row style={{ alignItems: 'flex-start', gap: 8 }}>
+            <CircleAlert size={17} color={c.amber} />
+            <T size={13} color={c.amber} style={{ flex: 1 }}>{tr('Izin akses notifikasi belum diberikan.')}</T>
+          </Row>
+          <Button label={tr('Beri izin')} onPress={() => native?.openNotificationAccess()} />
+          <T muted size={12}>{tr('Kalau tombolnya abu-abu: buka info aplikasi, ketuk ⋮ di pojok kanan atas, pilih "Izinkan setelan terbatas", lalu ulangi.')}</T>
+          <Button label={tr('Buka info aplikasi')} variant="outline" onPress={() => Linking.openSettings()} />
+        </>
+      ))}
+    </View>
+  );
+}

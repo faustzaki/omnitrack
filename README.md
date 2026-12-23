@@ -12,6 +12,8 @@ OmniTrack adalah aplikasi tracking keuangan pribadi. Data disimpan di HP dulu, l
 4. Transaksi rutin dengan pengingat jatuh tempo, serta target tabungan.
 5. Laporan bulanan per kategori dan tren 6 bulan.
 6. Insight otomatis di beranda (offline), saran AI harian, dan chat OmniAI.
+7. "Aman dibelanjakan hari ini": uang dikurangi tagihan rutin dan target tabungan, dibagi sisa hari.
+8. Khusus Android: draf otomatis dari notifikasi bank dan e-wallet, catat lewat suara, widget layar utama, dan kunci sidik jari.
 
 ## Setup
 
@@ -60,4 +62,10 @@ Kunci tanda tangan APK disimpan di luar repo. Kalau hilang, APK baru tidak bisa 
 
 ## Database (pilihan)
 
-Buat proyek di Supabase, jalankan [`supabase/schema.sql`](supabase/schema.sql) di SQL Editor, lalu isi alamat dan kunci anon di Pengaturan → Data.
+Buat proyek di Supabase, jalankan [`supabase/schema.sql`](supabase/schema.sql) di SQL Editor, isi alamat dan kunci anon di Pengaturan → Data, lalu daftar atau masuk. Tiap akun hanya bisa membaca datanya sendiri. Di HP baru, masuk dengan akun yang sama untuk memulihkan data.
+
+Tautan konfirmasi email dari Supabase bisa membuka halaman galat; akunnya tetap aktif. Konfirmasi bisa dimatikan di Authentication → Sign In / Providers → Email.
+
+## Modul native
+
+`modules/omni-native` berisi pembaca notifikasi bank, widget, dan pengenal suara. Daftar aplikasi bank dan cara membacanya ada di `src/lib/bankNotif.ts`, jadi format baru bisa ditambahkan tanpa membuat APK baru.

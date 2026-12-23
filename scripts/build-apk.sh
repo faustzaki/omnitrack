@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Membuat APK rilis dari commit terakhir. Jalankan dari Git Bash: bash scripts/build-apk.sh
+# Untuk emulator: ARCHS=x86_64 bash scripts/build-apk.sh (hasilnya berakhiran -uji, jangan dirilis).
 # Memakai salinan bersih tanpa .env supaya API key tidak ikut ke APK yang dibagikan publik.
 set -euo pipefail
 
@@ -16,8 +17,11 @@ cd "$WORK"
 git fetch -q origin && git checkout -q --detach "$(git -C "$SRC" rev-parse HEAD)"
 [ ! -e .env ] || { echo ".env tidak boleh ada di folder build"; exit 1; }
 
-npm ci --no-audit --no-fund
-CI=1 npx expo prebuild --platform android --clean --no-install
+# REUSE=1: lanjutkan folder build yang sudah ada (hanya kalau paket dan bagian native tidak berubah).
+if [ -z "${REUSE:-}" ]; then
+  npm ci --no-audit --no-fund
+  CI=1 npx expo prebuild --platform android --clean --no-install
+fi
 
 cd android
 export CMAKE_BUILD_PARALLEL_LEVEL=3               # hemat memori di laptop 16 GB
@@ -26,9 +30,9 @@ env "ORG_GRADLE_PROJECT_android.injected.signing.store.file=$(cygpath -m "$KEYS/
     "ORG_GRADLE_PROJECT_android.injected.signing.store.password=$PASS" \
     "ORG_GRADLE_PROJECT_android.injected.signing.key.alias=omnitrack" \
     "ORG_GRADLE_PROJECT_android.injected.signing.key.password=$PASS" \
-    ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a \
+    ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures="${ARCHS:-arm64-v8a,armeabi-v7a}" \
     --max-workers=2 -Dorg.gradle.parallel=false -Pkotlin.compiler.execution.strategy=in-process -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g"
 
 VERSION="$(node -p "require('$(cygpath -m "$WORK")/app.json').expo.version")"
-cp app/build/outputs/apk/release/app-release.apk "$WORK/OmniTrack-$VERSION.apk"
-echo "Selesai: $WORK/OmniTrack-$VERSION.apk"
+cp app/build/outputs/apk/release/app-release.apk "$WORK/OmniTrack-$VERSION${ARCHS:+-uji}.apk"
+echo "Selesai: $WORK/OmniTrack-$VERSION${ARCHS:+-uji}.apk"

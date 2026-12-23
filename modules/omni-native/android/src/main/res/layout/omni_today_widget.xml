@@ -1,0 +1,57 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:id="@+id/omni_root"
+  android:layout_width="match_parent"
+  android:layout_height="match_parent"
+  android:background="@drawable/omni_widget_bg"
+  android:gravity="center_vertical"
+  android:orientation="horizontal"
+  android:paddingStart="18dp"
+  android:paddingEnd="10dp">
+
+  <LinearLayout
+    android:layout_width="0dp"
+    android:layout_height="wrap_content"
+    android:layout_weight="1"
+    android:orientation="vertical">
+
+    <TextView
+      android:id="@+id/omni_label"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:ellipsize="end"
+      android:maxLines="1"
+      android:text="OmniTrack"
+      android:textColor="#ABA6A0"
+      android:textSize="12sp" />
+
+    <TextView
+      android:id="@+id/omni_amount"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:ellipsize="end"
+      android:fontFamily="sans-serif-medium"
+      android:maxLines="1"
+      android:text="@string/omni_open"
+      android:textColor="#F6F0DF"
+      android:textSize="20sp" />
+  </LinearLayout>
+
+  <ImageView
+    android:id="@+id/omni_voice"
+    android:layout_width="44dp"
+    android:layout_height="44dp"
+    android:layout_marginEnd="6dp"
+    android:background="@drawable/omni_button_dim"
+    android:contentDescription="@string/omni_voice"
+    android:padding="11dp"
+    android:src="@drawable/omni_ic_mic" />
+
+  <ImageView
+    android:id="@+id/omni_add"
+    android:layout_width="44dp"
+    android:layout_height="44dp"
+    android:background="@drawable/omni_button"
+    android:contentDescription="@string/omni_add"
+    android:padding="11dp"
+    android:src="@drawable/omni_ic_plus" />
+</LinearLayout>

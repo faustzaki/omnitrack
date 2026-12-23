@@ -836,3 +836,36 @@ export async function removeRow(table: SimpleTable, id: string): Promise<void> {
   const db = await getDb();
   await db.runAsync(`UPDATE ${table} SET sync_action = 'DELETE', synced = 0 WHERE id = ?`, [id]);
 }
+
+/** Menyimpan baris dari cloud. Baris yang punya perubahan lokal belum terkirim dibiarkan. */
+export async function applyCloudRows(table: SyncableTable, rows: Record<string, string | number | null>[]): Promise<number> {
+  if (rows.length === 0) return 0;
+  const db = await getDb();
+  const count = async () => (await db.getFirstAsync<{ n: number }>(`SELECT COUNT(*) AS n FROM ${table}`))!.n;
+  const before = await count();
+  await db.withTransactionAsync(async () => {
+    for (const row of rows) {
+      const full: Record<string, string | number | null> = {
+        ...row,
+        user_id: 'default-user',
+        created_at: new Date(row.created_at ?? Date.now()).toISOString(),
+        synced: 1,
+        sync_action: 'INSERT',
+      };
+      const cols = Object.keys(full);
+      await db.runAsync(
+        `INSERT INTO ${table} (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})
+         ON CONFLICT(id) DO UPDATE SET ${cols.filter((c) => c !== 'id').map((c) => `${c} = excluded.${c}`).join(', ')}
+         WHERE ${table}.synced = 1`,
+        cols.map((c) => full[c]!),
+      );
+    }
+  });
+  return (await count()) - before;
+}
+
+/** Setelah pindah akun atau proyek, semua data lokal perlu dikirim lagi ke tempat yang baru. */
+export async function markAllPending(tables: SyncableTable[]): Promise<void> {
+  const db = await getDb();
+  for (const table of tables) await db.runAsync(`UPDATE ${table} SET synced = 0`);
+}

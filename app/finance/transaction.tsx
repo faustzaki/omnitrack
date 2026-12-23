@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator } from 'react-native';
+import { ActivityIndicator, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import * as Haptics from 'expo-haptics';
-import { Camera, Image as ImageIcon } from '../../src/modules/ui/icons';
+import { Camera, Image as ImageIcon, Mic } from '../../src/modules/ui/icons';
 import { Button, Card, Chips, Columns, DateField, Input, MoneyInput, Press, Row, Screen, Sheet, T, toOptions } from '../../src/modules/ui';
 import { useTheme } from '../../src/constants/theme';
 import { useFinance } from '../../src/services/financeData';
@@ -15,7 +15,9 @@ import { DEFAULT_WALLET_ID, parseQuickAdd } from '../../src/lib/finance';
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, localDate, newId } from '../../src/lib/format';
 import { toast } from '../../src/lib/toast';
 import { useCompact } from '../../src/lib/layout';
-import { tr, trName } from '../../src/lib/i18n';
+import { dismissDrafts, useCapture, walletFor } from '../../src/services/autoCapture';
+import { native } from '../../src/services/native';
+import { english, tr, trName } from '../../src/lib/i18n';
 
 type Draft = { type: 'expense' | 'income'; amount: number; category: string; note: string; date: string; wallet: string };
 const empty = (): Draft => ({ type: 'expense', amount: 0, category: 'Makanan', note: '', date: localDate(), wallet: DEFAULT_WALLET_ID });
@@ -23,9 +25,11 @@ const empty = (): Draft => ({ type: 'expense', amount: 0, category: 'Makanan', n
 export default function AddTransaction() {
   const c = useTheme();
   const router = useRouter();
-  const { scan } = useLocalSearchParams<{ scan?: string }>();
+  const { scan, voice, detected } = useLocalSearchParams<{ scan?: string; voice?: string; detected?: string }>();
   const { data } = useFinance();
   const [draft, setDraft] = useState<Draft>(empty);
+  /** Id draf dari notifikasi bank yang sedang diubah. */
+  const [source, setSource] = useState<string | null>(null);
   const [quick, setQuick] = useState('');
   const compact = useCompact();
   const [popup, setPopup] = useState<'scan' | 'detail' | null>(null);
@@ -61,6 +65,46 @@ export default function AddTransaction() {
     }
   }, [scan, runScan]);
 
+  const listen = useCallback(async () => {
+    if (!native) return;
+    try {
+      const text = await native.listen(english() ? 'en-US' : 'id-ID', tr('Contoh: makan siang dua puluh lima ribu'));
+      if (!text) return;
+      const parsed = parseQuickAdd(text);
+      if (!parsed) {
+        setQuick(text);
+        return toast.error(tr('Nominalnya belum terdengar. Lengkapi lalu isi form.'));
+      }
+      set(parsed);
+      toast.success(tr('Terdengar: "{0}". Cek dulu sebelum disimpan.', text));
+    } catch {
+      toast.error(tr('HP ini belum punya pengenal suara. Pasang atau aktifkan aplikasi Google.'));
+    }
+  }, []);
+
+  // Tombol mikrofon di widget. Parameternya dihapus supaya ketukan berikutnya terbaca lagi.
+  useEffect(() => {
+    if (!voice) return;
+    router.setParams({ voice: undefined });
+    listen();
+  }, [voice, listen, router]);
+
+  // "Ubah" pada transaksi yang terdeteksi.
+  useEffect(() => {
+    if (!detected || !data) return;
+    router.setParams({ detected: undefined });
+    const d = useCapture.getState().drafts.find((x) => x.id === detected);
+    if (!d) return;
+    setSource(d.id);
+    setDraft({ type: d.type, amount: d.amount, category: d.category, note: d.note, date: localDate(new Date(d.time)), wallet: walletFor(d, data.wallets) });
+  }, [detected, data, router]);
+
+  const mic = native && (
+    <Press accessibilityLabel={tr('Catat lewat suara')} onPress={listen} style={{ width: 46, height: 46, alignItems: 'center', justifyContent: 'center', borderRadius: c.control, borderWidth: c.borderWidth, borderColor: c.border, backgroundColor: c.card }}>
+      <Mic size={20} color={c.primary} />
+    </Press>
+  );
+
   const applyQuick = () => {
     const parsed = parseQuickAdd(quick);
     if (!parsed) return toast.error(tr('Sertakan nominal, contoh: "makan siang 25rb".'));
@@ -78,6 +122,9 @@ export default function AddTransaction() {
       await insertTransaction({ id, user_id: 'default-user', type: draft.type, amount: draft.amount, category: draft.category, note: draft.note.trim() || null, date: draft.date, wallet_id: draft.wallet });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       toast.saved(tr('Transaksi berhasil tersimpan.'), () => deleteTransaction(id));
+      const done = useCapture.getState().drafts.filter((d) => d.id === source);
+      if (done.length) dismissDrafts(done);
+      setSource(null);
       setDraft(empty());
       flushToSupabase();
       router.navigate('/');
@@ -107,7 +154,12 @@ export default function AddTransaction() {
           )
         }
       >
-        <Input accessibilityLabel={tr('Catat cepat')} placeholder={tr('Catat cepat: "kopi 18rb"')} value={quick} onChangeText={setQuick} onSubmitEditing={applyQuick} returnKeyType="done" />
+        <Row>
+          <View style={{ flex: 1 }}>
+            <Input accessibilityLabel={tr('Catat cepat')} placeholder={tr('Catat cepat: "kopi 18rb"')} value={quick} onChangeText={setQuick} onSubmitEditing={applyQuick} returnKeyType="done" />
+          </View>
+          {mic}
+        </Row>
         {quick.length > 0 && <Button label={tr('Isi form')} variant="outline" onPress={applyQuick} />}
 
         <Card>
@@ -159,7 +211,12 @@ export default function AddTransaction() {
       </Card>
 
       <Card>
-        <Input label={tr('Catat cepat (bisa offline)')} placeholder={tr('Contoh: "kopi 18rb" atau "gaji 3jt"')} value={quick} onChangeText={setQuick} onSubmitEditing={applyQuick} returnKeyType="done" />
+        <Row style={{ alignItems: 'flex-end' }}>
+          <View style={{ flex: 1 }}>
+            <Input label={tr('Catat cepat (bisa offline)')} placeholder={tr('Contoh: "kopi 18rb" atau "gaji 3jt"')} value={quick} onChangeText={setQuick} onSubmitEditing={applyQuick} returnKeyType="done" />
+          </View>
+          {mic}
+        </Row>
         {quick.length > 0 && <Button label={tr('Isi form')} variant="outline" onPress={applyQuick} />}
       </Card>
         </>}
