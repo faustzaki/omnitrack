@@ -1,5 +1,6 @@
 import React from 'react';
 import { Image, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { useTheme } from '../../constants/theme';
 import { Loop } from './motion';
 import { tr } from '../../lib/i18n';
@@ -40,6 +41,27 @@ export function AiLoader({ size = 34 }: { size?: number }) {
       <Loop kind="pulse" style={[fill, { transformOrigin: FEET }]}>{layer(AI_DOME)}</Loop>
       <Loop kind="pulse" delay={220} style={[fill, { transformOrigin: FEET }]}>{layer(AI_ARCH)}</Loop>
       <Loop kind="twinkle" style={[fill, { transformOrigin: STAR }]}>{layer(AI_STAR)}</Loop>
+    </View>
+  );
+}
+
+const APPEAR = { from: { opacity: 0, transform: [{ scale: 0.4 }] }, '70%': { opacity: 1, transform: [{ scale: 1.08 }] }, to: { opacity: 1, transform: [{ scale: 1 }] } };
+const SPIN = { from: { opacity: 0, transform: [{ rotate: '-180deg' }, { scale: 0 }] }, to: { opacity: 1, transform: [{ rotate: '0deg' }, { scale: 1 }] } };
+
+/** Logo OmniAI yang tersusun sekali: cincin, kubah, lengkung, lalu bintang. */
+export function AiAssemble({ size = 96 }: { size?: number }) {
+  const tint = useTint();
+  const layer = (source: number, frames: typeof APPEAR | typeof SPIN, delay: number, origin: string) => (
+    <Animated.View style={{ position: 'absolute', width: size, height: size, transformOrigin: origin, animationName: frames, animationDuration: 360, animationDelay: delay, animationTimingFunction: 'ease-out', animationFillMode: 'both' }}>
+      <Image source={source} resizeMode="contain" style={{ width: size, height: size }} tintColor={tint} />
+    </Animated.View>
+  );
+  return (
+    <View style={{ width: size, height: size }}>
+      {layer(AI_RING, APPEAR, 0, '50% 50%')}
+      {layer(AI_DOME, APPEAR, 90, FEET)}
+      {layer(AI_ARCH, APPEAR, 180, FEET)}
+      {layer(AI_STAR, SPIN, 270, STAR)}
     </View>
   );
 }

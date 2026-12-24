@@ -1,6 +1,6 @@
 import React, { memo, useId, useMemo } from 'react';
-import { Image, StyleSheet, View, type ViewStyle } from 'react-native';
-import Animated, { steps, type CSSAnimationKeyframes } from 'react-native-reanimated';
+import { Image, StyleSheet, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 import Svg, { Circle, Defs, Ellipse, Path, Pattern, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { useIsFocused } from '@react-navigation/native';
 import type { Theme } from '../../constants/theme';
@@ -41,8 +41,8 @@ const useSvgId = () => {
   return (name: string) => `${name}${id}`;
 };
 
-const DRIFT_A = { from: { transform: [{ translateX: -14 }, { translateY: 0 }, { scale: 1 }] }, to: { transform: [{ translateX: 18 }, { translateY: 16 }, { scale: 1.06 }] } };
-const DRIFT_B = { from: { transform: [{ translateX: 16 }, { translateY: 6 }, { scale: 1.05 }] }, to: { transform: [{ translateX: -16 }, { translateY: -14 }, { scale: 1 }] } };
+const DRIFT_A = { from: { transform: [{ translateX: -14 }, { translateY: 0 }] }, to: { transform: [{ translateX: 18 }, { translateY: 16 }] } };
+const DRIFT_B = { from: { transform: [{ translateX: 16 }, { translateY: 6 }] }, to: { transform: [{ translateX: -16 }, { translateY: -14 }] } };
 
 /** Lapisan yang bergerak pelan; berhenti saat layarnya tidak terlihat. */
 function Drift({ kind, children }: { kind: 'a' | 'b'; children: React.ReactNode }) {
@@ -61,31 +61,6 @@ function Drift({ kind, children }: { kind: 'a' | 'b'; children: React.ReactNode 
   );
   // Isinya diam, hanya digeser: di Android cukup digambar sekali ke tekstur GPU.
   return <Animated.View renderToHardwareTextureAndroid={!!motion && focused} style={[{ position: 'absolute', top: -40, right: -40, bottom: -40, left: -40 }, anim, motion && { animationPlayState: focused ? 'running' : 'paused' }]}>{children}</Animated.View>;
-}
-
-const JITTER: CSSAnimationKeyframes = {
-  '0%': { transform: [{ translateX: 0 }, { translateY: 0 }] },
-  '20%': { transform: [{ translateX: -22 }, { translateY: 12 }] },
-  '40%': { transform: [{ translateX: 18 }, { translateY: -20 }] },
-  '60%': { transform: [{ translateX: -14 }, { translateY: -16 }] },
-  '80%': { transform: [{ translateX: 24 }, { translateY: 18 }] },
-  '100%': { transform: [{ translateX: 0 }, { translateY: 0 }] },
-};
-/** Butiran grain yang berpindah bertahap, seperti film. */
-function LiveGrain({ opacity }: { opacity: number }) {
-  const motion = useMotion();
-  const focused = useIsFocused();
-  return (
-    <Animated.View
-      renderToHardwareTextureAndroid={!!motion && focused}
-      style={[
-        { position: 'absolute', top: -30, right: -30, bottom: -30, left: -30 },
-        motion && ({ animationName: JITTER, animationDuration: 900, animationIterationCount: 'infinite', animationTimingFunction: steps(1), animationPlayState: focused ? 'running' : 'paused' } as unknown as ViewStyle),
-      ]}
-    >
-      <Grain opacity={opacity} />
-    </Animated.View>
-  );
 }
 
 /** Beberapa titik henti supaya cahayanya memudar halus, tanpa tepi yang terlihat. */
@@ -116,7 +91,7 @@ function Aura({ c }: { c: Theme }) {
     <>
       <Drift kind="a">{layer(top)}</Drift>
       <Drift kind="b">{layer(low)}</Drift>
-      <LiveGrain opacity={0.26} />
+      <Grain opacity={0.26} />
     </>
   );
 }

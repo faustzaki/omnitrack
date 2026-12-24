@@ -32,6 +32,7 @@ export const EN_DATA: Record<string, string> = {
 };
 
 export const EN: Record<string, string> = {
+  'Tersimpan': 'Saved',
   // Umum
   Batal: 'Cancel',
   Simpan: 'Save',

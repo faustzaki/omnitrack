@@ -276,8 +276,12 @@ export function Sheet({ visible, title, onClose, children }: { visible: boolean;
 export function Toggle({ value, onChange, label }: { value: boolean; onChange: (v: boolean) => void; label: string }) {
   const c = useTheme();
   // Prop khusus web supaya warna tombolnya ikut tema.
-  const web = Platform.OS === 'web' ? { activeThumbColor: c.onPrimary } : {};
-  return <Switch accessibilityLabel={label} value={value} onValueChange={onChange} trackColor={{ true: c.primary, false: c.border }} thumbColor={value ? c.onPrimary : c.muted} {...web} />;
+  const web = Platform.OS === 'web' ? { activeThumbColor: c.id === 'bifrost' || c.id === 'polos' ? '#FFFFFF' : c.onPrimary } : {};
+  // Tema lime (Bifrost, Polos) menyala lavender; tema lain memakai warna utamanya.
+  const lime = c.id === 'bifrost' || c.id === 'polos';
+  const on = lime ? '#A594E6' : c.primary;
+  const thumb = lime ? '#FFFFFF' : c.onPrimary;
+  return <Switch accessibilityLabel={label} value={value} onValueChange={onChange} trackColor={{ true: on, false: c.border }} thumbColor={value ? thumb : c.muted} {...web} />;
 }
 
 export function Progress({ ratio, color, track }: { ratio: number; color?: string; track?: string }) {

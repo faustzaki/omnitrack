@@ -8,6 +8,7 @@ import { closeToast, dataChanged, toast, useToast, type ToastData } from '../../
 import { flushToSupabase } from '../../services/syncQueue';
 import { Press, useMotion } from './motion';
 import { tr } from '../../lib/i18n';
+import { AiAssemble } from './Logo';
 
 const DROP = { from: { opacity: 0, transform: [{ translateY: -24 }, { scale: 0.95 }] }, to: { opacity: 1, transform: [{ translateY: 0 }, { scale: 1 }] } };
 const POP = { '0%': { transform: [{ scale: 0 }] }, '70%': { transform: [{ scale: 1.25 }] }, '100%': { transform: [{ scale: 1 }] } };
@@ -85,6 +86,29 @@ function ToastCard({ data }: { data: ToastData }) {
   );
 }
 
+const FLASH_MS = 1500;
+const FLASH = { '0%': { opacity: 0 }, '12%': { opacity: 1 }, '80%': { opacity: 1 }, '100%': { opacity: 0 } };
+
+/** Tampilan "Tersimpan" di tengah layar; tidak menghalangi sentuhan. */
+function SavedFlash() {
+  const c = useTheme();
+  const motion = useMotion();
+  const [visible, setVisible] = useState(true);
+  useEffect(() => {
+    const timer = setTimeout(() => setVisible(false), FLASH_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  if (!motion || !visible) return null;
+  return (
+    <Animated.View style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center', pointerEvents: 'none', zIndex: 99, animationName: FLASH, animationDuration: FLASH_MS, animationFillMode: 'both' }}>
+      <View style={{ alignItems: 'center', gap: 12, paddingVertical: 24, paddingHorizontal: 36, borderRadius: c.radius, backgroundColor: c.card, borderWidth: c.borderWidth, borderColor: c.border }}>
+        <AiAssemble />
+        <Text style={{ color: c.text, fontSize: 18, fontFamily: c.font.semibold }}>{tr('Tersimpan')}</Text>
+      </View>
+    </Animated.View>
+  );
+}
+
 /** Dipasang di akar dan di dalam pop up, karena pop up menutupi akar. */
 export function ToastHost({ inSheet }: { inSheet?: boolean }) {
   const insets = useSafeAreaInsets();
@@ -92,8 +116,11 @@ export function ToastHost({ inSheet }: { inSheet?: boolean }) {
   const sheets = useToast((s) => s.sheets);
   if (!current || (!inSheet && sheets > 0)) return null;
   return (
+    <>
+    {current.undo && <SavedFlash key={`flash-${current.id}`} />}
     <View style={{ position: 'absolute', top: insets.top + 12, left: 12, right: 12, alignItems: 'center', pointerEvents: 'box-none', zIndex: 100 }}>
       <ToastCard key={current.id} data={current} />
     </View>
+    </>
   );
 }

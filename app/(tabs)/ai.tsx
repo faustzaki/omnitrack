@@ -1,6 +1,7 @@
 import React, { useCallback, useState } from 'react';
-import { FlatList, KeyboardAvoidingView, Platform, TextInput, View } from 'react-native';
-import { useFocusEffect } from '@react-navigation/native';
+import { FlatList, Platform, ScrollView, TextInput, View } from 'react-native';
+import { useFocusEffect, useIsFocused } from '@react-navigation/native';
+import Animated, { useAnimatedKeyboard, useAnimatedStyle } from 'react-native-reanimated';
 import { useNetInfo } from '@react-native-community/netinfo';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { History, Send, Trash2, Plus } from '../../src/modules/ui/icons';
@@ -75,11 +76,22 @@ function Reply({ text, color }: { text: string; color: string }) {
   );
 }
 
+/** Ruang di bawah kolom chat yang mengikuti keyboard frame demi frame, di thread UI. */
+function KeyboardSpacer({ rest }: { rest: number }) {
+  // Aplikasi ini edge-to-edge, jadi tinggi keyboard dihitung dari tepi bawah layar.
+  const keyboard = useAnimatedKeyboard({ isStatusBarTranslucentAndroid: true, isNavigationBarTranslucentAndroid: true });
+  const style = useAnimatedStyle(() => ({ height: Math.max(rest, keyboard.height.value + 8) }), [rest]);
+  return <Animated.View style={style} />;
+}
+
 export default function AIScreen() {
   const c = useTheme();
   const insets = useSafeAreaInsets();
   const { desktop } = useLayout();
   const compact = useCompact();
+  // Hook keyboard mengubah perilaku seluruh aplikasi, jadi hanya dipasang selagi chat terbuka.
+  const focused = useIsFocused();
+  const rest = desktop && !compact ? 24 : NAV_SPACE + insets.bottom - 20;
   const offline = useNetInfo().isConnected === false;
   const [messages, setMessages] = useState<ChatMessage[]>([]); // terbaru di depan
   const [input, setInput] = useState('');
@@ -169,7 +181,7 @@ export default function AIScreen() {
   };
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top + (desktop ? 24 : 12) }}>
+    <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top + (desktop ? 24 : 12) }}>
       <Backdrop theme={c} />
       <View style={{ flex: 1, width: '100%', maxWidth: 760, alignSelf: 'center' }}>
       <Row style={{ paddingHorizontal: 16, paddingBottom: 12 }}>
@@ -186,12 +198,12 @@ export default function AIScreen() {
       </Row>
 
       {messages.length === 0 && !typing ? (
-        <View style={{ flex: 1, justifyContent: 'center', padding: 24, gap: 10 }}>
+        <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: 24, gap: 10 }}>
           <Logo ai size={84} />
           <T size={28} title>{tr('Mau tanya atau catat apa?')}</T>
           <T muted style={{ marginBottom: 6 }}>{tr('OmniAI bisa membaca datamu dan mengusulkan perubahan. Tidak ada yang tersimpan sebelum kamu setuju.')}</T>
           {PROMPTS.map((p) => tr(p)).map((p, i) => <Reveal key={p} index={i + 1}><Button label={p} variant="outline" disabled={offline} onPress={() => send(p)} /></Reveal>)}
-        </View>
+        </ScrollView>
       ) : (
         <FlatList
           inverted
@@ -225,7 +237,7 @@ export default function AIScreen() {
         />
       )}
 
-      <Row style={{ paddingHorizontal: 12, paddingTop: 8, paddingBottom: desktop && !compact ? 24 : NAV_SPACE + insets.bottom - 20 }}>
+      <Row style={{ paddingHorizontal: 12, paddingTop: 8 }}>
         <TextInput
           value={input}
           onChangeText={setInput}
@@ -241,6 +253,7 @@ export default function AIScreen() {
           <Send size={20} color={c.onPrimary} />
         </Press>
       </Row>
+      {focused && Platform.OS !== 'web' ? <KeyboardSpacer rest={rest} /> : <View style={{ height: rest }} />}
       </View>
 
       <Sheet visible={!!sessions} title={tr('Sesi obrolan')} onClose={() => setSessions(null)}>
@@ -257,6 +270,6 @@ export default function AIScreen() {
           </Row>
         ))}
       </Sheet>
-    </KeyboardAvoidingView>
+    </View>
   );
 }
