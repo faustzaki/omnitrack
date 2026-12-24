@@ -24,6 +24,8 @@ if [ -z "${REUSE:-}" ]; then
 fi
 
 cd android
+# Gradle tidak sadar kalau ada gambar baru; tanpa ini gambar itu tidak muncul di aplikasi.
+rm -rf app/build/generated/assets/createReleaseUpdatesResources
 export CMAKE_BUILD_PARALLEL_LEVEL=3               # hemat memori di laptop 16 GB
 PASS="$(tr -d '\r\n' < "$KEYS/password.txt")"
 env "ORG_GRADLE_PROJECT_android.injected.signing.store.file=$(cygpath -m "$KEYS/release.jks")" \
