@@ -1,10 +1,9 @@
 import { Linking, Platform } from 'react-native';
 import * as Application from 'expo-application';
 import * as Updates from 'expo-updates';
-import { confirm } from '../lib/confirm';
+import { confirm, useConfirm } from '../lib/confirm';
 import { tr } from '../lib/i18n';
 import { toast } from '../lib/toast';
-import { useSettingsStore } from '../stores/settingsStore';
 
 // Dua jalur: APK baru di GitHub Releases (perlu dipasang), dan perubahan kecil lewat
 // EAS Update yang langsung terpasang tanpa mengunduh APK.
@@ -68,19 +67,25 @@ function offer(update: Update) {
   else if (update.kind === 'ota') confirm(tr('Pembaruan tersedia'), tr('Aplikasi akan dimuat ulang sebentar. Datamu tetap ada.'), () => install(update), { yes: tr('Perbarui'), danger: false });
 }
 
-/** Saat aplikasi dibuka: diam kalau gagal, dan tiap versi APK hanya ditawarkan sekali. */
+// GitHub membatasi permintaan tanpa login, jadi pengecekan otomatis diberi jeda.
+const RECHECK_MS = 15 * 60 * 1000;
+let lastCheck = 0;
+
+/**
+ * Saat aplikasi dibuka atau kembali ke depan: pop up muncul selama pembaruan belum dipasang.
+ * Diam kalau gagal.
+ */
 export async function checkOnLaunch() {
-  if (Platform.OS !== 'android' || __DEV__) return;
+  if (Platform.OS !== 'android' || __DEV__ || Date.now() - lastCheck < RECHECK_MS) return;
+  lastCheck = Date.now();
   try {
     const update = await findUpdate();
-    if (update.kind === 'apk') {
-      const { offeredVersion, setOfferedVersion } = useSettingsStore.getState();
-      if (offeredVersion === update.version) return;
-      setOfferedVersion(update.version);
-    }
-    offer(update);
+    // Jangan menimpa pertanyaan lain yang sedang terbuka.
+    if (useConfirm.getState().current) lastCheck = 0;
+    else offer(update);
   } catch {
-    // Offline atau GitHub sedang membatasi permintaan; dicoba lagi saat aplikasi dibuka berikutnya.
+    // Offline atau GitHub sedang membatasi permintaan; dicoba lagi nanti.
+    lastCheck = 0;
   }
 }
 

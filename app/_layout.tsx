@@ -101,7 +101,10 @@ export default function RootLayout() {
   useEffect(() => {
     if (!ready) return;
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') refreshCapture();
+      if (state === 'active') {
+        refreshCapture();
+        checkOnLaunch();
+      }
       else if (state === 'background') loadFinance().then(syncWidget).catch(console.error);
     });
     return () => sub.remove();
