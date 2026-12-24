@@ -3,7 +3,7 @@ import { Platform, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import * as WebBrowser from 'expo-web-browser';
 import * as Haptics from 'expo-haptics';
-import { ChevronRight, Database, Flash, FlaskConical, Info, Palette, Chat, User } from '../../src/modules/ui/icons';
+import { ChevronRight, Database, Flash, Info, Palette, Chat, User } from '../../src/modules/ui/icons';
 import { Button, Card, Chips, Columns, Input, MoneyInput, Press, Row, Screen, Sheet, T, Toggle } from '../../src/modules/ui';
 import { ThemePicker } from '../../src/modules/shared/ThemePicker';
 import { ApiKeyForm } from '../../src/modules/shared/ApiKeyForm';
@@ -24,7 +24,6 @@ import { DatabaseForm } from '../../src/modules/shared/DatabaseForm';
 import { exportBackupData, importBackupData } from '../../src/services/dataBackup';
 import { syncRecurringReminders, syncSavingReminders } from '../../src/services/notificationService';
 import { confirm } from '../../src/lib/confirm';
-import { SampleForm } from '../../src/modules/shared/SampleData';
 import { toast } from '../../src/lib/toast';
 import { tr, type Language } from '../../src/lib/i18n';
 import { loadFinance } from '../../src/services/financeData';
@@ -42,7 +41,7 @@ export default function SettingsScreen() {
   const s = useSettingsStore();
   const c = useTheme();
   const compact = useCompact();
-  const [open, setOpen] = useState<'profil' | 'tampilan' | 'otomatis' | 'ai' | 'data' | 'contoh' | 'tentang' | null>(null);
+  const [open, setOpen] = useState<'profil' | 'tampilan' | 'otomatis' | 'ai' | 'data' | 'tentang' | null>(null);
   const [pending, setPending] = useState(0);
   const [syncing, setSyncing] = useState(false);
   const [checking, setChecking] = useState(false);
@@ -191,7 +190,6 @@ export default function SettingsScreen() {
       ...(captureSupported ? [{ key: 'otomatis' as const, label: tr('Catat otomatis'), value: s.autoCapture ? tr('Aktif') : tr('Mati'), icon: Flash, body: <AutoCaptureForm /> }] : []),
       { key: 'ai' as const, label: tr('Asisten AI'), value: tr(PERSONALITIES.find((p) => p.value === s.aiPersonality)?.label ?? ''), icon: Chat, body: ai },
       { key: 'data' as const, label: tr('Data & cadangan'), value: !connected || !cloudUser ? tr('Hanya di perangkat') : pending > 0 ? tr('{0} belum sinkron', pending) : tr('Tersinkron'), icon: Database, body: cadangan },
-      { key: 'contoh' as const, label: tr('Data contoh'), value: '', icon: FlaskConical, body: <SampleForm onChanged={countPending} /> },
       { key: 'tentang' as const, label: tr('Tentang'), value: appVersion, icon: Info, body: tentang },
     ];
     return (
@@ -234,10 +232,6 @@ export default function SettingsScreen() {
           <Card>
             <T bold>{tr('Data')}</T>
             {cadangan}
-          </Card>
-          <Card>
-            <T bold>{tr('Data contoh')}</T>
-            <SampleForm onChanged={countPending} />
           </Card>
           <Card>{tentang}</Card>
         </>}

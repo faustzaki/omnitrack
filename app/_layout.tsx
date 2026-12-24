@@ -21,7 +21,7 @@ import NetInfo from '@react-native-community/netinfo';
 import { AppState, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import * as Notifications from 'expo-notifications';
-import { initDB } from '../src/services/localDb';
+import { initDB, removeSampleData } from '../src/services/localDb';
 import { checkOnLaunch } from '../src/services/appUpdate';
 import { refreshCapture } from '../src/services/autoCapture';
 import { syncWidget } from '../src/services/widget';
@@ -81,6 +81,7 @@ export default function RootLayout() {
     // Setelan dibaca dulu supaya tema tidak berkedip saat aplikasi dibuka.
     Promise.all([initDB(), useSettingsStore.persist.rehydrate()])
       .then(async () => {
+        await removeSampleData().catch(console.error);
         setReady(true);
         checkOnLaunch();
         // Jadwalkan ulang pengingat setelah tabel siap.

@@ -721,16 +721,6 @@ export async function clearChatHistory(session?: string): Promise<void> {
   }
 }
 
-export async function deleteChatMessage(id: string): Promise<void> {
-  try {
-    const db = await getDb();
-    await db.runAsync(`DELETE FROM chat_history WHERE id = ?`, [id]);
-  } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : 'Unknown delete error';
-    throw new Error(`[localDb] deleteChatMessage failed: ${message}`);
-  }
-}
-
 export async function updateChatMessagePreview(id: string, isPreview: boolean): Promise<void> {
   try {
     const db = await getDb();
@@ -797,6 +787,26 @@ export async function saveRow(table: SimpleTable | 'transactions' | 'grab_logs' 
 export async function listRows<T>(table: SimpleTable): Promise<T[]> {
   const db = await getDb();
   return db.getAllAsync<T>(`SELECT * FROM ${table} WHERE sync_action != 'DELETE' ORDER BY created_at ASC`);
+}
+
+/**
+ * Versi sebelum 1.3.3 bisa mengisi data contoh. Fiturnya sudah tidak ada, jadi sisanya dibuang di sini.
+ * Dompet dan target contoh yang dipakai catatan asli pengguna dibiarkan.
+ */
+export async function removeSampleData(): Promise<void> {
+  const db = await getDb();
+  const sample = `id LIKE 'dummy-%' AND sync_action != 'DELETE'`;
+  const remove = (table: SyncableTable, where: string) =>
+    db.runAsync(`UPDATE ${table} SET sync_action = 'DELETE', synced = 0 WHERE ${where}`);
+  const unused = (table: SyncableTable, column: string) =>
+    `NOT EXISTS (SELECT 1 FROM ${table} x WHERE x.${column} = wallets.id AND x.sync_action != 'DELETE')`;
+  await db.withTransactionAsync(async () => {
+    await db.runAsync(`DELETE FROM chat_history WHERE id LIKE 'dummy-%'`);
+    for (const table of ['transactions', 'transfers', 'recurring', 'saving_records'] as const) await remove(table, sample);
+    await remove('budgets', `created_at = '2000-01-01T00:00:00.000Z' AND sync_action != 'DELETE'`);
+    await remove('saving_goals', `${sample} AND NOT EXISTS (SELECT 1 FROM saving_records x WHERE x.saving_goal_id = saving_goals.id AND x.sync_action != 'DELETE')`);
+    await remove('wallets', `${sample} AND ${unused('transactions', 'wallet_id')} AND ${unused('recurring', 'wallet_id')} AND ${unused('transfers', 'from_wallet_id')} AND ${unused('transfers', 'to_wallet_id')}`);
+  });
 }
 
 export async function removeRow(table: SimpleTable, id: string): Promise<void> {
