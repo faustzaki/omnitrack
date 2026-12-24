@@ -1,16 +1,16 @@
 import React, { useState } from 'react';
 import { Pressable } from 'react-native';
-import { Button, Card, Chips, Input, MoneyInput, Row, Screen, Sheet, T } from '../../src/modules/ui';
-import { useFinance } from '../../src/services/financeData';
-import { removeRow, saveRow } from '../../src/services/localDb';
-import { flushToSupabase } from '../../src/services/syncQueue';
-import { DEFAULT_WALLET_ID } from '../../src/lib/finance';
-import { localDate, newId } from '../../src/lib/format';
-import { confirm } from '../../src/lib/confirm';
-import { usePrivacy } from '../../src/lib/privacy';
-import { toast } from '../../src/lib/toast';
-import { WalletBadge, walletOptions } from '../../src/modules/ui/WalletBadge';
-import { tr, trName, useLanguage } from '../../src/lib/i18n';
+import { Button, Card, Chips, Input, MoneyInput, Row, Screen, Sheet, T } from '../../../src/modules/ui';
+import { useFinance } from '../../../src/services/financeData';
+import { removeRow, saveRow } from '../../../src/services/localDb';
+import { flushToSupabase } from '../../../src/services/syncQueue';
+import { DEFAULT_WALLET_ID } from '../../../src/lib/finance';
+import { localDate, newId } from '../../../src/lib/format';
+import { confirm } from '../../../src/lib/confirm';
+import { usePrivacy } from '../../../src/lib/privacy';
+import { toast } from '../../../src/lib/toast';
+import { WalletBadge, walletOptions } from '../../../src/modules/ui/WalletBadge';
+import { tr, trName, useLanguage } from '../../../src/lib/i18n';
 
 export default function Wallets() {
   useLanguage();

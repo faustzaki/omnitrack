@@ -1,29 +1,27 @@
 import React from 'react';
-import { View, type ViewStyle } from 'react-native';
-import Animated, { type CSSTransitionProperties } from 'react-native-reanimated';
+import { Animated, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { IconType } from '../ui/icons';
 import { useTheme } from '../../constants/theme';
-import { Press, useMotion } from '../ui/motion';
+import { Press, useGlide } from '../ui/motion';
 
 export type NavEntry = { label: string; icon: IconType; active?: boolean; main?: boolean; onPress: () => void };
 
 const SLOT = 60;
 const DOT = 46;
-const SLIDE = { transitionProperty: ['transform', 'opacity'], transitionDuration: '320ms', transitionTimingFunction: 'ease-out' } satisfies CSSTransitionProperties as ViewStyle;
 
 /** Kapsul melayang berisi ikon saja; lingkaran penanda meluncur ke menu aktif. */
 export function NavBar({ items }: { items: NavEntry[] }) {
   const c = useTheme();
   const insets = useSafeAreaInsets();
-  const motion = useMotion();
   const active = items.findIndex((i) => i.active && !i.main);
+  const x = useGlide(Math.max(active, 0) * SLOT, 260);
 
   return (
     <View style={{ position: 'absolute', left: 0, right: 0, bottom: Math.max(insets.bottom, 14), alignItems: 'center', pointerEvents: 'box-none' }}>
       <View style={{ padding: 7, backgroundColor: c.card, borderWidth: c.borderWidth, borderColor: c.border, borderRadius: 40, boxShadow: c.shadow ?? '0px 10px 30px rgba(0,0,0,0.3)' }}>
         <View style={{ flexDirection: 'row' }}>
-          <Animated.View style={[{ position: 'absolute', top: 1, left: (SLOT - DOT) / 2, width: DOT, height: DOT, borderRadius: DOT / 2, backgroundColor: c.text, opacity: active < 0 ? 0 : 1, transform: [{ translateX: Math.max(active, 0) * SLOT }], ...(motion ? SLIDE : null) }]} />
+          <Animated.View style={[{ position: 'absolute', top: 1, left: (SLOT - DOT) / 2, width: DOT, height: DOT, borderRadius: DOT / 2, backgroundColor: c.text, opacity: active < 0 ? 0 : 1, transform: [{ translateX: x }] }]} />
           {items.map(({ label, icon: Icon, active: on, main, onPress }) => (
             <Press key={label} accessibilityLabel={label} accessibilityState={{ selected: !!on }} onPress={onPress} style={{ width: SLOT, height: 48, alignItems: 'center', justifyContent: 'center' }}>
               {main ? (

@@ -1,14 +1,14 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { SlidersHorizontal, Trash2 } from '../../src/modules/ui/icons';
-import { Amount, Button, Card, Chips, Empty, Input, Press, Row, Screen, Sheet, T } from '../../src/modules/ui';
-import { useTheme } from '../../src/constants/theme';
-import { useFinance } from '../../src/services/financeData';
-import { deleteGrabLog, deleteTransaction, removeRow } from '../../src/services/localDb';
-import { flushToSupabase } from '../../src/services/syncQueue';
-import { confirm } from '../../src/lib/confirm';
-import { localDate, rupiah } from '../../src/lib/format';
-import { tr, trName, useLanguage } from '../../src/lib/i18n';
+import { SlidersHorizontal, Trash2 } from '../../../src/modules/ui/icons';
+import { Amount, Button, Card, Chips, Empty, Input, Press, Row, Screen, Sheet, T } from '../../../src/modules/ui';
+import { useTheme } from '../../../src/constants/theme';
+import { useFinance } from '../../../src/services/financeData';
+import { deleteGrabLog, deleteTransaction, removeRow } from '../../../src/services/localDb';
+import { flushToSupabase } from '../../../src/services/syncQueue';
+import { confirm } from '../../../src/lib/confirm';
+import { localDate, rupiah } from '../../../src/lib/format';
+import { tr, trName, useLanguage } from '../../../src/lib/i18n';
 
 type Item = { id: string; date: string; title: string; sub: string; amount: number; kind: 'income' | 'expense' | 'transfer'; remove: () => Promise<void> };
 
@@ -25,18 +25,26 @@ function periodStart(period: Period): string {
   return period === 'all' ? '' : localDate(d);
 }
 
-const HistoryRow = React.memo(function HistoryRow({ item: i, onRemove }: { item: Item; onRemove: (item: Item) => void }) {
+/** Satu baris di kartu daftar; tanggal ditulis di baris pertama setiap hari. */
+const HistoryRow = React.memo(function HistoryRow({ item: i, day, first, last, onRemove }: { item: Item; day: boolean; first: boolean; last: boolean; onRemove: (item: Item) => void }) {
   const c = useTheme();
   return (
-    <View style={{ height: 58, flexDirection: 'row', alignItems: 'center', gap: 10, borderBottomWidth: 1, borderColor: `${c.muted}26` }}>
-      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-        <T numberOfLines={1}>{i.title}</T>
-        <T muted size={12} numberOfLines={1}>{i.sub}</T>
+    <View style={{ backgroundColor: c.card, boxShadow: c.shadow, borderColor: c.border, borderLeftWidth: c.borderWidth, borderRightWidth: c.borderWidth, borderTopWidth: first ? c.borderWidth : 0, borderBottomWidth: last ? c.borderWidth : 0, borderTopLeftRadius: first ? c.radius : 0, borderTopRightRadius: first ? c.radius : 0, borderBottomLeftRadius: last ? c.radius : 0, borderBottomRightRadius: last ? c.radius : 0, paddingHorizontal: 16, paddingTop: first ? 8 : 0, paddingBottom: last ? 8 : 0 }}>
+      {day && (
+        <View style={{ height: 34, justifyContent: 'flex-end', paddingBottom: 4 }}>
+          <T muted size={12} bold>{i.date}</T>
+        </View>
+      )}
+      <View style={{ height: 58, flexDirection: 'row', alignItems: 'center', gap: 10, borderBottomWidth: last ? 0 : 1, borderColor: `${c.muted}26` }}>
+        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+          <T numberOfLines={1}>{i.title}</T>
+          <T muted size={12} numberOfLines={1}>{i.sub}</T>
+        </View>
+        {i.kind === 'transfer' ? <T bold muted numberOfLines={1}>{rupiah(i.amount)}</T> : <Amount value={i.amount} up={i.kind === 'income'} sign />}
+        <Pressable accessibilityLabel={tr('Hapus')} onPress={() => onRemove(i)} style={{ width: 32, height: 40, alignItems: 'center', justifyContent: 'center' }}>
+          <Trash2 size={16} color={c.muted} />
+        </Pressable>
       </View>
-      {i.kind === 'transfer' ? <T bold muted numberOfLines={1}>{rupiah(i.amount)}</T> : <Amount value={i.amount} up={i.kind === 'income'} sign />}
-      <Pressable accessibilityLabel={tr('Hapus')} onPress={() => onRemove(i)} style={{ width: 32, height: 40, alignItems: 'center', justifyContent: 'center' }}>
-        <Trash2 size={16} color={c.muted} />
-      </Pressable>
     </View>
   );
 });
@@ -49,7 +57,6 @@ export default function History() {
   const [period, setPeriod] = useState<Period>('all');
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
-  const [limit, setLimit] = useState(50);
 
   const walletName = (id?: string | null) => data?.wallets.find((w) => w.id === id)?.name ?? 'Tunai';
   const walletLabel = (id?: string | null) => trName(walletName(id));
@@ -64,7 +71,6 @@ export default function History() {
   const q = query.trim().toLowerCase();
   const from = periodStart(period);
   const shown = items.filter((i) => (filter === 'all' || i.kind === filter) && (!from || (i.date >= from && i.date <= localDate())) && (!q || `${i.title} ${i.sub}`.toLowerCase().includes(q)));
-  const visible = shown.slice(0, limit);
   const active = [PERIODS.find((p) => p.value === period), KINDS.find((k) => k.value === filter)].filter((x) => x && x.value !== 'all').map((x) => tr(x!.label));
   const sum = (kind: Kind) => shown.reduce((total, i) => (i.kind === kind ? total + i.amount : total), 0);
 
@@ -79,7 +85,16 @@ export default function History() {
     }), []);
 
   return (
-    <Screen title={tr('Riwayat')} maxWidth={860}>
+    <Screen
+      title={tr('Riwayat')}
+      maxWidth={860}
+      list={{
+        data: shown,
+        keyExtractor: (i: Item) => i.id,
+        renderItem: ({ item, index }) => <HistoryRow item={item} day={item.date !== shown[index - 1]?.date} first={index === 0} last={index === shown.length - 1} onRemove={remove} />,
+        ListEmptyComponent: <Card><Empty text={tr('Tidak ada transaksi.')} /></Card>,
+      }}
+    >
       <Row>
         <View style={{ flex: 1, minWidth: 0 }}>
           <Input placeholder={tr('Cari catatan atau kategori')} value={query} onChangeText={setQuery} />
@@ -91,30 +106,11 @@ export default function History() {
       {active.length > 0 && (
         <T muted size={12}>{active.join(' · ')} · {shown.length} {tr('data · masuk')} {rupiah(sum('income'))} {tr('· keluar')} {rupiah(sum('expense'))}</T>
       )}
-      <Card style={{ gap: 0, paddingVertical: 8 }}>
-        {visible.map((i, idx) => (
-          <View key={i.id}>
-            {i.date !== visible[idx - 1]?.date && (
-              <View style={{ height: 34, justifyContent: 'flex-end', paddingBottom: 4 }}>
-                <T muted size={12} bold>{i.date}</T>
-              </View>
-            )}
-            <HistoryRow item={i} onRemove={remove} />
-          </View>
-        ))}
-        {shown.length === 0 && <Empty text={tr('Tidak ada transaksi.')} />}
-        {shown.length > limit && (
-          <Pressable onPress={() => setLimit(limit + 50)}>
-            <T color={c.primary} style={{ textAlign: 'center', paddingVertical: 8 }}>{tr('Tampilkan lebih banyak')}</T>
-          </Pressable>
-        )}
-      </Card>
-
       <Sheet visible={open} title={tr('Filter')} onClose={() => setOpen(false)}>
         <T muted size={12} bold>{tr('Waktu')}</T>
-        <Chips options={PERIODS.map((o) => ({ ...o, label: tr(o.label) }))} value={period} onChange={(v) => { setPeriod(v); setLimit(50); }} />
+        <Chips options={PERIODS.map((o) => ({ ...o, label: tr(o.label) }))} value={period} onChange={setPeriod} />
         <T muted size={12} bold>{tr('Jenis')}</T>
-        <Chips options={KINDS.map((o) => ({ ...o, label: tr(o.label) }))} value={filter} onChange={(v) => { setFilter(v); setLimit(50); }} />
+        <Chips options={KINDS.map((o) => ({ ...o, label: tr(o.label) }))} value={filter} onChange={setFilter} />
         <Button label={tr('Terapkan')} onPress={() => setOpen(false)} />
         {active.length > 0 && <Button label={tr('Reset filter')} variant="outline" onPress={() => { setPeriod('all'); setFilter('all'); }} />}
       </Sheet>

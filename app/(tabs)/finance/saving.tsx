@@ -1,16 +1,16 @@
 import React, { useState } from 'react';
 import { useLocalSearchParams } from 'expo-router';
-import { useTheme } from '../../src/constants/theme';
+import { useTheme } from '../../../src/constants/theme';
 import { View } from 'react-native';
-import { Button, Card, Chips, DateField, Empty, Grid, Input, MoneyInput, Progress, Row, Screen, Sheet, T } from '../../src/modules/ui';
-import { useFinance } from '../../src/services/financeData';
-import { deleteSavingGoal, deleteSavingRecord, insertSavingGoal, insertSavingRecord } from '../../src/services/localDb';
-import { flushToSupabase } from '../../src/services/syncQueue';
-import { notifySavingGoalCreated, syncSavingReminders } from '../../src/services/notificationService';
-import { localDate, newId, rupiah } from '../../src/lib/format';
-import { confirm } from '../../src/lib/confirm';
-import { toast } from '../../src/lib/toast';
-import { tr, trName } from '../../src/lib/i18n';
+import { Button, Card, Chips, DateField, Empty, Grid, Input, MoneyInput, Progress, Row, Screen, Sheet, T } from '../../../src/modules/ui';
+import { useFinance } from '../../../src/services/financeData';
+import { deleteSavingGoal, deleteSavingRecord, insertSavingGoal, insertSavingRecord } from '../../../src/services/localDb';
+import { flushToSupabase } from '../../../src/services/syncQueue';
+import { notifySavingGoalCreated, syncSavingReminders } from '../../../src/services/notificationService';
+import { localDate, newId, rupiah } from '../../../src/lib/format';
+import { confirm } from '../../../src/lib/confirm';
+import { toast } from '../../../src/lib/toast';
+import { tr, trName } from '../../../src/lib/i18n';
 
 type Freq = 'Harian' | 'Mingguan' | 'Bulanan' | 'Tidak Ada';
 

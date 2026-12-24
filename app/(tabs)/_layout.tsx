@@ -1,31 +1,7 @@
 import { Tabs } from 'expo-router';
 
+// Semua layar ada di sini, bukan di Stack: tiap layar cukup dibuat sekali dan dipakai lagi.
+// Di Stack, router.navigate menumpuk salinan baru setiap kali pindah menu.
 export default function TabLayout() {
-  return (
-    <Tabs
-      screenOptions={{
-        headerShown: false,
-        tabBarStyle: { display: 'none' },
-      }}
-    >
-      <Tabs.Screen
-        name="index"
-        options={{
-          title: 'Dashboard',
-        }}
-      />
-      <Tabs.Screen
-        name="ai"
-        options={{
-          title: 'AI Advisor',
-        }}
-      />
-      <Tabs.Screen
-        name="settings"
-        options={{
-          title: 'Settings',
-        }}
-      />
-    </Tabs>
-  );
+  return <Tabs backBehavior="history" tabBar={() => null} screenOptions={{ headerShown: false, freezeOnBlur: true }} />;
 }

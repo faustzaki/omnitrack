@@ -1,17 +1,17 @@
 import React, { useState } from 'react';
 import { useLocalSearchParams } from 'expo-router';
-import { confirm } from '../../src/lib/confirm';
+import { confirm } from '../../../src/lib/confirm';
 import { Pressable, View } from 'react-native';
-import { Button, Card, Chips, Empty, MoneyInput, Progress, Row, Screen, Sheet, T, toOptions } from '../../src/modules/ui';
-import { TradeDown } from '../../src/modules/ui/icons';
-import { useTheme } from '../../src/constants/theme';
-import { useFinance } from '../../src/services/financeData';
-import { removeRow, saveRow } from '../../src/services/localDb';
-import { flushToSupabase } from '../../src/services/syncQueue';
-import { monthKey, monthSummary } from '../../src/lib/finance';
-import { EXPENSE_CATEGORIES, rupiah } from '../../src/lib/format';
-import { toast } from '../../src/lib/toast';
-import { tr, trName } from '../../src/lib/i18n';
+import { Button, Card, Chips, Empty, MoneyInput, Progress, Row, Screen, Sheet, T, toOptions } from '../../../src/modules/ui';
+import { TradeDown } from '../../../src/modules/ui/icons';
+import { useTheme } from '../../../src/constants/theme';
+import { useFinance } from '../../../src/services/financeData';
+import { removeRow, saveRow } from '../../../src/services/localDb';
+import { flushToSupabase } from '../../../src/services/syncQueue';
+import { monthKey, monthSummary } from '../../../src/lib/finance';
+import { EXPENSE_CATEGORIES, rupiah } from '../../../src/lib/format';
+import { toast } from '../../../src/lib/toast';
+import { tr, trName } from '../../../src/lib/i18n';
 
 export default function BudgetScreen() {
   const c = useTheme();

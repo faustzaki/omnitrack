@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, TextInputProps, View, ViewStyle, StyleProp } from 'react-native';
+import { FlatList, type FlatListProps, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, TextInputProps, View, ViewStyle, StyleProp } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Animated, { type CSSTransitionProperties } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useRouter } from 'expo-router';
@@ -21,8 +20,6 @@ export { Grow, Loop, Press, Reveal } from './motion';
 
 export const NAV_SPACE = 110;
 
-/** Pergantian warna halus saat tema diganti. */
-const RECOLOR = { transitionProperty: ['backgroundColor', 'borderColor'], transitionDuration: '260ms' } satisfies CSSTransitionProperties as ViewStyle;
 
 /** Anak-anak langsung dimunculkan berurutan. Isi fragment dianggap anak langsung. */
 function stagger(node: React.ReactNode, offset = 0) {
@@ -35,36 +32,44 @@ function stagger(node: React.ReactNode, offset = 0) {
 }
 
 /** `wide`: layar memakai dua kolom, jadi boleh melebar kalau ruangnya cukup. */
-export function Screen({ title, back, right, logo, wide, maxWidth = 640, children }: { title: string; back?: boolean; right?: React.ReactNode; logo?: boolean; wide?: boolean; maxWidth?: number; children: React.ReactNode }) {
+type ListProps = Pick<FlatListProps<any>, 'data' | 'renderItem' | 'keyExtractor' | 'ListEmptyComponent'>;
+
+/** `list`: baris panjang di bawah isi layar; hanya baris yang terlihat yang dibuat. */
+export function Screen({ title, back, right, logo, wide, maxWidth = 640, list, children }: { title: string; back?: boolean; right?: React.ReactNode; logo?: boolean; wide?: boolean; maxWidth?: number; list?: ListProps; children: React.ReactNode }) {
   const c = useTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { desktop, columns } = useLayout();
   const compact = useCompact();
   const sidebar = desktop && !compact;
+  const content: ViewStyle = { padding: desktop ? 32 : 16, paddingTop: insets.top + (desktop ? 24 : 12), paddingBottom: (sidebar ? 32 : NAV_SPACE) + insets.bottom, width: '100%', maxWidth: wide && columns ? 1100 : maxWidth, alignSelf: 'center' };
+  const body = (
+    <>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 40 }}>
+        {back && !sidebar && (
+          <Press accessibilityLabel={tr('Kembali')} hitSlop={12} onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}>
+            <ChevronLeft color={c.text} size={26} />
+          </Press>
+        )}
+        {logo && <Logo size={30} />}
+        {logo && title === 'OmniTrack' ? (
+          <View style={{ flex: 1 }} />
+        ) : (
+          <Title>{title}</Title>
+        )}
+        {right}
+      </View>
+      {stagger(children)}
+    </>
+  );
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: c.bg }}>
       <Backdrop theme={c} />
-      <ScrollView
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ padding: desktop ? 32 : 16, paddingTop: insets.top + (desktop ? 24 : 12), paddingBottom: (sidebar ? 32 : NAV_SPACE) + insets.bottom, gap: 12, width: '100%', maxWidth: wide && columns ? 1100 : maxWidth, alignSelf: 'center' }}
-      >
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 40 }}>
-          {back && !sidebar && (
-            <Press accessibilityLabel={tr('Kembali')} hitSlop={12} onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}>
-              <ChevronLeft color={c.text} size={26} />
-            </Press>
-          )}
-          {logo && <Logo size={30} />}
-          {logo && title === 'OmniTrack' ? (
-            <View style={{ flex: 1 }} />
-          ) : (
-            <Title>{title}</Title>
-          )}
-          {right}
-        </View>
-        {stagger(children)}
-      </ScrollView>
+      {list ? (
+        <FlatList {...list} keyboardShouldPersistTaps="handled" initialNumToRender={12} windowSize={7} ListHeaderComponent={<View style={{ gap: 12, paddingBottom: 12 }}>{body}</View>} contentContainerStyle={content} />
+      ) : (
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ ...content, gap: 12 }}>{body}</ScrollView>
+      )}
     </KeyboardAvoidingView>
   );
 }
@@ -93,7 +98,7 @@ export function Grid({ children }: { children: React.ReactNode }) {
 
 export function Card({ children, style }: { children: React.ReactNode; style?: StyleProp<ViewStyle> }) {
   const c = useTheme();
-  return <Animated.View style={[{ backgroundColor: c.card, borderColor: c.border, borderWidth: c.borderWidth, borderRadius: c.radius, boxShadow: c.shadow, padding: 16, gap: 10, ...RECOLOR }, style]}>{children}</Animated.View>;
+  return <View style={[{ backgroundColor: c.card, borderColor: c.border, borderWidth: c.borderWidth, borderRadius: c.radius, boxShadow: c.shadow, padding: 16, gap: 10 }, style]}>{children}</View>;
 }
 
 /** Kartu utama bergradien. Warna teks di dalamnya: `onHero`. */

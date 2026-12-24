@@ -1,23 +1,23 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import * as Haptics from 'expo-haptics';
-import { Camera, Image as ImageIcon, Mic } from '../../src/modules/ui/icons';
-import { Button, Card, Chips, Columns, DateField, Input, MoneyInput, Press, Row, Screen, Sheet, T, toOptions } from '../../src/modules/ui';
-import { useTheme } from '../../src/constants/theme';
-import { useFinance } from '../../src/services/financeData';
-import { deleteTransaction, insertTransaction } from '../../src/services/localDb';
-import { walletOptions } from '../../src/modules/ui/WalletBadge';
-import { flushToSupabase } from '../../src/services/syncQueue';
-import { scanReceipt } from '../../src/services/aiService';
-import { DEFAULT_WALLET_ID, parseQuickAdd } from '../../src/lib/finance';
-import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, localDate, newId } from '../../src/lib/format';
-import { toast } from '../../src/lib/toast';
-import { useCompact } from '../../src/lib/layout';
-import { dismissDrafts, useCapture, walletFor } from '../../src/services/autoCapture';
-import { native } from '../../src/services/native';
-import { english, tr, trName } from '../../src/lib/i18n';
+import { Camera, Image as ImageIcon, Mic } from '../../../src/modules/ui/icons';
+import { Button, Card, Chips, Columns, DateField, Input, MoneyInput, Press, Row, Screen, Sheet, T, toOptions } from '../../../src/modules/ui';
+import { useTheme } from '../../../src/constants/theme';
+import { useFinance } from '../../../src/services/financeData';
+import { deleteTransaction, insertTransaction } from '../../../src/services/localDb';
+import { walletOptions } from '../../../src/modules/ui/WalletBadge';
+import { flushToSupabase } from '../../../src/services/syncQueue';
+import { scanReceipt } from '../../../src/services/aiService';
+import { DEFAULT_WALLET_ID, parseQuickAdd } from '../../../src/lib/finance';
+import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, localDate, newId } from '../../../src/lib/format';
+import { toast } from '../../../src/lib/toast';
+import { useCompact } from '../../../src/lib/layout';
+import { dismissDrafts, useCapture, walletFor } from '../../../src/services/autoCapture';
+import { native } from '../../../src/services/native';
+import { english, tr, trName } from '../../../src/lib/i18n';
 
 type Draft = { type: 'expense' | 'income'; amount: number; category: string; note: string; date: string; wallet: string };
 const empty = (): Draft => ({ type: 'expense', amount: 0, category: 'Makanan', note: '', date: localDate(), wallet: DEFAULT_WALLET_ID });
@@ -36,6 +36,13 @@ export default function AddTransaction() {
   const [scanning, setScanning] = useState(false);
   const [saving, setSaving] = useState(false);
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
+
+  // Layar ini tetap hidup, jadi tanggal form kosong disegarkan supaya tidak tertinggal di hari kemarin.
+  useFocusEffect(
+    useCallback(() => {
+      setDraft((d) => (d.amount || d.note ? d : { ...d, date: localDate() }));
+    }, []),
+  );
 
   const runScan = useCallback(async (camera: boolean) => {
     try {
