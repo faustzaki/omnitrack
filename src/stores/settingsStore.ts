@@ -20,6 +20,8 @@ interface SettingsState {
   hideBalance: boolean;
   /** Id notifikasi yang sudah dibaca. */
   readNotifs: string[];
+  /** Versi dan tanggal APK terakhir ditawarkan, supaya paling sering sekali sehari. */
+  offeredUpdate: string;
   /** Minta sidik jari atau PIN saat aplikasi dibuka. */
   appLock: boolean;
   /** Baca notifikasi bank menjadi draf transaksi. */
@@ -40,6 +42,7 @@ interface SettingsState {
   setChatSession: (id: string) => void;
   setHideBalance: (hide: boolean) => void;
   markRead: (ids: string[]) => void;
+  setOfferedUpdate: (offer: string) => void;
   setAppLock: (enabled: boolean) => void;
   setAutoCapture: (enabled: boolean) => void;
   setAutoAdvice: (enabled: boolean) => void;
@@ -99,6 +102,7 @@ export const useSettingsStore = create<SettingsState>()(
       chatSession: 'default',
       hideBalance: false,
       readNotifs: [],
+      offeredUpdate: '',
       appLock: false,
       autoCapture: false,
       autoAdvice: true,
@@ -118,6 +122,7 @@ export const useSettingsStore = create<SettingsState>()(
       setHideBalance: (hideBalance) => set({ hideBalance }),
       // Dibatasi karena SecureStore hanya muat data kecil.
       markRead: (ids) => set((s) => ({ readNotifs: [...new Set([...ids, ...s.readNotifs])].slice(0, 40) })),
+      setOfferedUpdate: (offeredUpdate) => set({ offeredUpdate }),
       setAppLock: (appLock) => set({ appLock }),
       setAutoCapture: (autoCapture) => set({ autoCapture }),
       setAutoAdvice: (autoAdvice) => set({ autoAdvice }),

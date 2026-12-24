@@ -3,7 +3,9 @@ import * as Application from 'expo-application';
 import * as Updates from 'expo-updates';
 import { confirm, useConfirm } from '../lib/confirm';
 import { tr } from '../lib/i18n';
+import { localDate } from '../lib/format';
 import { toast } from '../lib/toast';
+import { useSettingsStore } from '../stores/settingsStore';
 
 // Dua jalur: APK baru di GitHub Releases (perlu dipasang), dan perubahan kecil lewat
 // EAS Update yang langsung terpasang tanpa mengunduh APK.
@@ -72,7 +74,7 @@ const RECHECK_MS = 15 * 60 * 1000;
 let lastCheck = 0;
 
 /**
- * Saat aplikasi dibuka atau kembali ke depan: pop up muncul selama pembaruan belum dipasang.
+ * Saat aplikasi dibuka atau kembali ke depan: APK baru ditawarkan sekali sehari sampai dipasang.
  * Diam kalau gagal.
  */
 export async function checkOnLaunch() {
@@ -80,9 +82,15 @@ export async function checkOnLaunch() {
   lastCheck = Date.now();
   try {
     const update = await findUpdate();
+    const { offeredUpdate, setOfferedUpdate } = useSettingsStore.getState();
+    const today = update.kind === 'apk' ? `${update.version} ${localDate()}` : '';
+    if (today && offeredUpdate === today) return;
     // Jangan menimpa pertanyaan lain yang sedang terbuka.
     if (useConfirm.getState().current) lastCheck = 0;
-    else offer(update);
+    else {
+      if (today) setOfferedUpdate(today);
+      offer(update);
+    }
   } catch {
     // Offline atau GitHub sedang membatasi permintaan; dicoba lagi nanti.
     lastCheck = 0;
