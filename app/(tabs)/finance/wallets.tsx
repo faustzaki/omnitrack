@@ -5,9 +5,8 @@ import { useFinance } from '../../../src/services/financeData';
 import { removeRow, saveRow } from '../../../src/services/localDb';
 import { flushToSupabase } from '../../../src/services/syncQueue';
 import { DEFAULT_WALLET_ID } from '../../../src/lib/finance';
-import { localDate, newId } from '../../../src/lib/format';
+import { localDate, newId, rupiah } from '../../../src/lib/format';
 import { confirm } from '../../../src/lib/confirm';
-import { usePrivacy } from '../../../src/lib/privacy';
 import { toast } from '../../../src/lib/toast';
 import { WalletBadge, walletOptions } from '../../../src/modules/ui/WalletBadge';
 import { tr, trName, useLanguage } from '../../../src/lib/i18n';
@@ -15,7 +14,6 @@ import { tr, trName, useLanguage } from '../../../src/lib/i18n';
 export default function Wallets() {
   useLanguage();
   const { data, reload } = useFinance();
-  const { money } = usePrivacy();
   const [edit, setEdit] = useState<{ id: string; name: string; initial_balance: number } | null>(null);
   const [transfer, setTransfer] = useState<{ from: string; to: string; amount: number } | null>(null);
   const wallets = data?.wallets ?? [];
@@ -48,7 +46,7 @@ export default function Wallets() {
                 <WalletBadge name={w.name} size={32} />
                 <T>{trName(w.name)}</T>
               </Row>
-              <T bold>{money(data?.balances[w.id] ?? 0)}</T>
+              <T bold>{rupiah(data?.balances[w.id] ?? 0)}</T>
             </Row>
           </Pressable>
         ))}
@@ -71,7 +69,7 @@ export default function Wallets() {
               done();
             }} />
             {edit.id !== DEFAULT_WALLET_ID && wallets.some((w) => w.id === edit.id) && (
-              <Button label={tr('Hapus dompet')} variant="danger" onPress={() => confirm(tr('Hapus dompet?'), tr('Transaksinya dipindah ke Tunai. Saldo awal dompet ini tidak ikut dipindah.'), async () => { await removeRow('wallets', edit.id); done(); })} />
+              <Button label={tr('Hapus dompet')} variant="danger" onPress={() => confirm(tr('Hapus dompet?'), tr('Transaksinya dipindah ke Tunai. Saldo awal dompet ini tidak ikut dipindah.'), async () => { const old = wallets.find((w) => w.id === edit.id)!; await removeRow('wallets', edit.id); toast.deleted(tr('Dompet {0} berhasil dihapus.', trName(old.name)), () => saveRow('wallets', { ...old })); done(); })} />
             )}
           </>
         )}

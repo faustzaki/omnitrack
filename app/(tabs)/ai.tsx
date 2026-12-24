@@ -123,6 +123,7 @@ export default function AIScreen() {
       await clearChatHistory(s.id);
       if (s.id === session) setMessages([]);
       setSessions(await getChatSessions());
+      toast.deleted(tr('Sesi berhasil dihapus.'));
     });
 
   const send = async (text: string) => {
@@ -167,7 +168,9 @@ export default function AIScreen() {
       const plan = planActions(proposal.actions, await loadFinance());
       const undo = await runPlan(plan);
       const total = plan.length > 1 ? tr('{0} perubahan', plan.length) : tr('Perubahan');
-      toast.saved(tr('{0} berhasil tersimpan.', total), async () => {
+      const deleting = plan.every((s) => s.danger);
+      const show = deleting ? toast.deleted : toast.saved;
+      show(deleting ? tr('{0} data berhasil dihapus.', plan.length) : tr('{0} berhasil tersimpan.', total), async () => {
         await undo();
         await push({ sender: 'ai', text: tr('{0} tadi sudah dibatalkan.', total) });
         await afterChange();
@@ -191,7 +194,7 @@ export default function AIScreen() {
           <History size={21} color={c.text} />
         </Press>
         {messages.length > 0 && (
-          <Press accessibilityLabel={tr('Hapus obrolan')} hitSlop={12} onPress={() => confirm(tr('Hapus obrolan?'), tr('Semua pesan di sesi ini akan dihapus.'), async () => { await clearChatHistory(session); setMessages([]); })}>
+          <Press accessibilityLabel={tr('Hapus obrolan')} hitSlop={12} onPress={() => confirm(tr('Hapus obrolan?'), tr('Semua pesan di sesi ini akan dihapus.'), async () => { await clearChatHistory(session); setMessages([]); toast.deleted(tr('Obrolan berhasil dihapus.')); })}>
             <Trash2 size={20} color={c.text} />
           </Press>
         )}

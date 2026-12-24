@@ -84,7 +84,7 @@ export default function RecurringScreen() {
           </Row>
           <Row>
             <Button label={r.type === 'expense' ? tr('Sudah dibayar') : tr('Sudah diterima')} style={{ flex: 1 }} disabled={busy} onPress={() => record(r)} />
-            <Button label={tr('Hapus')} variant="danger" onPress={() => confirm(tr('Hapus jadwal?'), r.note || trName(r.category), async () => { await removeRow('recurring', r.id); done(); })} />
+            <Button label={tr('Hapus')} variant="danger" onPress={() => confirm(tr('Hapus jadwal?'), r.note || trName(r.category), async () => { await removeRow('recurring', r.id); toast.deleted(tr('Jadwal {0} berhasil dihapus.', r.note || trName(r.category)), async () => { await saveRow('recurring', { ...r }); await syncRecurringReminders((await loadFinance()).recurring); }); done(); })} />
           </Row>
         </Card>
       ))}

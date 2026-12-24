@@ -33,6 +33,19 @@ export const EN_DATA: Record<string, string> = {
 
 export const EN: Record<string, string> = {
   'Tersimpan': 'Saved',
+  'Terhapus': 'Deleted',
+  'Oke': 'OK',
+  'Data dikembalikan.': 'Data restored.',
+  '{0} berhasil dihapus.': '{0} deleted.',
+  '{0} data berhasil dihapus.': '{0} items deleted.',
+  'Tabungan {0} berhasil dihapus.': 'Savings goal {0} deleted.',
+  'Budget {0} berhasil dihapus.': '{0} budget deleted.',
+  'Jadwal {0} berhasil dihapus.': 'Schedule {0} deleted.',
+  'Dompet {0} berhasil dihapus.': 'Wallet {0} deleted.',
+  'Sesi berhasil dihapus.': 'Chat deleted.',
+  'Obrolan berhasil dihapus.': 'Chat deleted.',
+  'Saran OmniAI': 'OmniAI tips',
+  'Dari AI': 'From AI',
   // Umum
   Batal: 'Cancel',
   Simpan: 'Save',

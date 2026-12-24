@@ -1,6 +1,7 @@
 import React from 'react';
 import { Image, View } from 'react-native';
 import Animated from 'react-native-reanimated';
+import Svg, { Defs, LinearGradient, Path, Stop } from 'react-native-svg';
 import { useTheme } from '../../constants/theme';
 import { Loop } from './motion';
 import { tr } from '../../lib/i18n';
@@ -28,6 +29,26 @@ function useTint() {
 export function Logo({ size = 32, ai }: { size?: number; ai?: boolean }) {
   const tint = useTint();
   return <Image accessibilityLabel={ai ? 'Logo OmniAI' : 'Logo'} source={ai ? AI : MARK} resizeMode="contain" style={{ width: ai ? size : size * MARK_RATIO, height: size }} tintColor={tint} />;
+}
+
+/** Tanda kecil "ini dari AI": lengkung dan bintang logo OmniTrack, disederhanakan supaya tetap jelas di ukuran ikon. */
+export function AiMark({ size = 20 }: { size?: number }) {
+  const tint = useTint();
+  const ink = tint ?? 'url(#aiMark)';
+  return (
+    <Svg accessibilityLabel={tr('Dari AI')} width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Defs>
+        <LinearGradient id="aiMark" gradientUnits="userSpaceOnUse" x1="2" y1="22" x2="19" y2="6">
+          <Stop offset="0" stopColor="#B9A2F2" />
+          <Stop offset="0.45" stopColor="#F5EFDC" />
+          <Stop offset="1" stopColor="#D6E021" />
+        </LinearGradient>
+      </Defs>
+      <Path d="M2.7 20.6C3.6 13.2 6.2 8.6 10.4 8.6s6.8 4.6 7.7 12" stroke={ink} strokeWidth={2.9} strokeLinecap="round" />
+      <Path d="M7.4 21.4c.2-3.9 1.2-6.4 3-6.4s2.8 2.5 3 6.4c0 .4-.3.6-.6.6H8c-.3 0-.6-.2-.6-.6Z" fill={ink} />
+      <Path d="M19 1c.5 2.7 1.3 3.5 4 4-2.7.5-3.5 1.3-4 4-.5-2.7-1.3-3.5-4-4 2.7-.5 3.5-1.3 4-4Z" fill={tint ?? '#D6E021'} />
+    </Svg>
+  );
 }
 
 /** Animasi menunggu jawaban: logo OmniAI yang bernapas pelan, bintangnya berputar. */

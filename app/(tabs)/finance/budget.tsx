@@ -65,7 +65,7 @@ export default function BudgetScreen() {
               );
               done();
             }} />
-            {existing && <Button label={tr('Hapus budget')} variant="danger" onPress={() => confirm(tr('Hapus budget?'), tr('Batas bulanan {0} akan dihapus.', existing.category), async () => { await removeRow('budgets', existing.id); done(); })} />}
+            {existing && <Button label={tr('Hapus budget')} variant="danger" onPress={() => confirm(tr('Hapus budget?'), tr('Batas bulanan {0} akan dihapus.', existing.category), async () => { await removeRow('budgets', existing.id); toast.deleted(tr('Budget {0} berhasil dihapus.', trName(existing.category)), () => saveRow('budgets', { ...existing })); done(); })} />}
           </>
         )}
       </Sheet>

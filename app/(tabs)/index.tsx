@@ -7,6 +7,7 @@ import { Amount, Button, Card, Columns, Empty, Hero, Press, Row, Screen, Sheet, 
 import { useTheme } from '../../src/constants/theme';
 import { useFinance } from '../../src/services/financeData';
 import { buildInsights, monthKey, monthSummary } from '../../src/lib/finance';
+import { rupiah } from '../../src/lib/format';
 import { usePrivacy } from '../../src/lib/privacy';
 import { useSettingsStore } from '../../src/stores/settingsStore';
 import { loadAdvice } from '../../src/services/adviceCache';
@@ -14,6 +15,8 @@ import { useCompact, useLayout } from '../../src/lib/layout';
 import { NotifBell } from '../../src/modules/shared/NotifBell';
 import { SafeToday } from '../../src/modules/shared/SafeToday';
 import { DetectedCard } from '../../src/modules/shared/DetectedCard';
+import { AiAdvice } from '../../src/modules/shared/AiAdvice';
+import { AiMark } from '../../src/modules/ui/Logo';
 import { SampleCard } from '../../src/modules/shared/SampleData';
 import { syncWidget } from '../../src/services/widget';
 import { tr, trName } from '../../src/lib/i18n';
@@ -26,7 +29,7 @@ export default function Dashboard() {
   const [open, setOpen] = useState(false);
   const { data } = useFinance();
   const { language, userName, dailyTarget, autoAdvice, setHideBalance } = useSettingsStore();
-  const { hidden, money, mask } = usePrivacy();
+  const { hidden, total, mask } = usePrivacy();
   const [advice, setAdvice] = useState<string[]>([]);
   const hasData = !!data && data.txs.length > 0;
 
@@ -48,7 +51,7 @@ export default function Dashboard() {
 
   useEffect(() => {
     if (data) syncWidget(data);
-  }, [data, hidden, language]);
+  }, [data, language]);
 
   if (!data) return <Screen logo title="OmniTrack">{null}</Screen>;
 
@@ -72,7 +75,7 @@ export default function Dashboard() {
           {hidden ? <EyeOff size={20} color={c.onHero} /> : <Eye size={20} color={c.onHero} />}
         </Press>
       </Row>
-      <T size={40} display color={c.onHero} numberOfLines={1}>{money(data.balance)}</T>
+      <T size={40} display color={c.onHero} numberOfLines={1}>{total(data.balance)}</T>
     </View>
   );
   const top = insights[0];
@@ -80,7 +83,7 @@ export default function Dashboard() {
   const insightRow = (i: (typeof insights)[number]) => (
     <View key={i.id} style={{ borderLeftWidth: 3, borderColor: levelColor[i.level], paddingLeft: 10 }}>
       <T bold size={13}>{i.title}</T>
-      <T muted size={13}>{mask(i.body)}</T>
+      <T muted size={13}>{mask(i.body, data.balance)}</T>
     </View>
   );
 
@@ -94,9 +97,9 @@ export default function Dashboard() {
               { label: tr('Masuk bulan ini'), value: month.income, icon: ArrowDownLeft },
               { label: tr('Keluar bulan ini'), value: month.expense, icon: ArrowUpRight },
             ].map(({ label, value, icon: Icon }) => (
-              <View key={label} accessible accessibilityLabel={`${label} ${money(value)}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+              <View key={label} accessible accessibilityLabel={`${label} ${rupiah(value)}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                 <Icon size={15} color={c.onHero} />
-                <T bold color={c.onHero}>{money(value)}</T>
+                <T bold color={c.onHero}>{rupiah(value)}</T>
               </View>
             ))}
           </Row>
@@ -108,8 +111,9 @@ export default function Dashboard() {
 
         {more > 0 && (
           <Press accessibilityLabel={tr('Lihat insight')} onPress={() => setOpen(true)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, borderRadius: c.radius, backgroundColor: c.card, borderWidth: c.borderWidth, borderColor: c.border, boxShadow: c.shadow }}>
-            <Idea size={18} color={top ? levelColor[top.level] : c.primary} />
+            {top ? <Idea size={18} color={levelColor[top.level]} /> : <AiMark />}
             <T bold size={13} numberOfLines={1} style={{ flex: 1 }}>{top?.title ?? tr('Saran untukmu')}</T>
+            {top && advice.length > 0 && <AiMark />}
             {more > 1 && <T muted size={12}>+{more - 1}</T>}
             <ChevronRight size={18} color={c.muted} />
           </Press>
@@ -136,9 +140,7 @@ export default function Dashboard() {
 
         <Sheet visible={open} title={tr('Insight')} onClose={() => setOpen(false)}>
           {insights.slice(0, 4).map(insightRow)}
-          {advice.map((a, i) => (
-            <T key={i} size={13}>• {mask(a)}</T>
-          ))}
+          <AiAdvice list={advice.map((a) => mask(a, data.balance))} />
         </Sheet>
       </Screen>
     );
@@ -174,7 +176,7 @@ export default function Dashboard() {
                 <Icon size={14} color={c.onHero} />
                 <T size={12} color={c.onHero}>{label}</T>
               </Row>
-              <T bold size={16} color={c.onHero}>{money(value)}</T>
+              <T bold size={16} color={c.onHero}>{rupiah(value)}</T>
             </View>
           ))}
         </Row>
@@ -208,12 +210,10 @@ export default function Dashboard() {
           {insights.slice(0, 4).map((i) => (
             <View key={i.id} style={{ borderLeftWidth: 3, borderColor: levelColor[i.level], paddingLeft: 10 }}>
               <T bold size={13}>{i.title}</T>
-              <T muted size={13}>{mask(i.body)}</T>
+              <T muted size={13}>{mask(i.body, data.balance)}</T>
             </View>
           ))}
-          {advice.map((a, i) => (
-            <T key={i} size={13}>• {mask(a)}</T>
-          ))}
+          <AiAdvice list={advice.map((a) => mask(a, data.balance))} />
         </Card>
       )}
 

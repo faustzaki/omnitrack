@@ -4,13 +4,14 @@ import { SlidersHorizontal, Trash2 } from '../../../src/modules/ui/icons';
 import { Amount, Button, Card, Chips, Empty, Input, Press, Row, Screen, Sheet, T } from '../../../src/modules/ui';
 import { useTheme } from '../../../src/constants/theme';
 import { useFinance } from '../../../src/services/financeData';
-import { deleteGrabLog, deleteTransaction, removeRow } from '../../../src/services/localDb';
+import { deleteGrabLog, deleteTransaction, removeRow, saveRow } from '../../../src/services/localDb';
 import { flushToSupabase } from '../../../src/services/syncQueue';
 import { confirm } from '../../../src/lib/confirm';
+import { toast } from '../../../src/lib/toast';
 import { localDate, rupiah } from '../../../src/lib/format';
 import { tr, trName, useLanguage } from '../../../src/lib/i18n';
 
-type Item = { id: string; date: string; title: string; sub: string; amount: number; kind: 'income' | 'expense' | 'transfer'; remove: () => Promise<void> };
+type Item = { id: string; date: string; title: string; sub: string; amount: number; kind: 'income' | 'expense' | 'transfer'; remove: () => Promise<void>; restore: () => Promise<void> };
 
 type Kind = 'all' | Item['kind'];
 type Period = 'all' | 'day' | 'week' | 'month';
@@ -62,9 +63,9 @@ export default function History() {
   const walletLabel = (id?: string | null) => trName(walletName(id));
   const items = useMemo<Item[]>(() => data
     ? [
-        ...data.txs.map((t): Item => ({ id: t.id, date: t.date, title: t.note || trName(t.category), sub: `${trName(t.category)} · ${walletLabel(t.wallet_id)}`, amount: t.amount, kind: t.type, remove: () => deleteTransaction(t.id) })),
-        ...data.grabLogs.map((g): Item => ({ id: g.id, date: g.date, title: g.note || tr('Narik Grab'), sub: `${tr('Log Grab lama')} · ${trName('Tunai')}`, amount: g.total_profit, kind: 'income', remove: () => deleteGrabLog(g.id) })),
-        ...data.transfers.map((t): Item => ({ id: t.id, date: t.date, title: tr('Transfer'), sub: `${walletLabel(t.from_wallet_id)} → ${walletLabel(t.to_wallet_id)}`, amount: t.amount, kind: 'transfer', remove: () => removeRow('transfers', t.id) })),
+        ...data.txs.map((t): Item => ({ id: t.id, date: t.date, title: t.note || trName(t.category), sub: `${trName(t.category)} · ${walletLabel(t.wallet_id)}`, amount: t.amount, kind: t.type, remove: () => deleteTransaction(t.id), restore: () => saveRow('transactions', { ...t }) })),
+        ...data.grabLogs.map((g): Item => ({ id: g.id, date: g.date, title: g.note || tr('Narik Grab'), sub: `${tr('Log Grab lama')} · ${trName('Tunai')}`, amount: g.total_profit, kind: 'income', remove: () => deleteGrabLog(g.id), restore: () => saveRow('grab_logs', { ...g }) })),
+        ...data.transfers.map((t): Item => ({ id: t.id, date: t.date, title: tr('Transfer'), sub: `${walletLabel(t.from_wallet_id)} → ${walletLabel(t.to_wallet_id)}`, amount: t.amount, kind: 'transfer', remove: () => removeRow('transfers', t.id), restore: () => saveRow('transfers', { ...t }) })),
       ].sort((a, b) => b.date.localeCompare(a.date))
     : [], [data, language]);
 
@@ -80,6 +81,7 @@ export default function History() {
   const remove = useCallback((item: Item) =>
     confirm(tr('Hapus transaksi?'), `${item.title} · ${rupiah(item.amount)}`, async () => {
       await item.remove();
+      toast.deleted(tr('{0} berhasil dihapus.', item.title), item.restore);
       await reloadRef.current();
       flushToSupabase();
     }), []);

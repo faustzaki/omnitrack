@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Check, CircleAlert, Info } from './icons';
+import { Check, CircleAlert, Info, Trash2 } from './icons';
 import { useTheme } from '../../constants/theme';
 import { closeToast, dataChanged, toast, useToast, type ToastData } from '../../lib/toast';
 import { flushToSupabase } from '../../services/syncQueue';
@@ -21,6 +21,7 @@ function ToastCard({ data }: { data: ToastData }) {
   const [busy, setBusy] = useState(false);
   const life = data.undo ? 7000 : 3500;
   const color = data.kind === 'error' ? c.red : data.kind === 'info' ? c.primary : c.green;
+  const deleted = data.flash === 'deleted';
   const Icon = data.kind === 'error' ? CircleAlert : data.kind === 'info' ? Info : Check;
 
   // Selagi ditanya "yakin?", toast tidak boleh hilang sendiri.
@@ -37,7 +38,7 @@ function ToastCard({ data }: { data: ToastData }) {
       await data.undo?.();
       dataChanged();
       flushToSupabase();
-      toast.info(tr('Dibatalkan.'));
+      toast.info(deleted ? tr('Data dikembalikan.') : tr('Dibatalkan.'));
     } catch (error) {
       console.error(error);
       toast.error(tr('Gagal mengurungkan.'));
@@ -74,8 +75,9 @@ function ToastCard({ data }: { data: ToastData }) {
               </>
             ) : (
               <>
-                {action(tr('Urungkan'), () => setAsking(true))}
-                {action(tr('Konfirmasi'), closeToast, true)}
+                {/* Mengembalikan data yang terhapus tidak berisiko, jadi tidak perlu ditanya lagi. */}
+                {action(tr('Urungkan'), deleted ? undo : () => setAsking(true))}
+                {action(deleted ? tr('Oke') : tr('Konfirmasi'), closeToast, true)}
               </>
             )}
           </View>
@@ -89,8 +91,8 @@ function ToastCard({ data }: { data: ToastData }) {
 const FLASH_MS = 1500;
 const FLASH = { '0%': { opacity: 0 }, '12%': { opacity: 1 }, '80%': { opacity: 1 }, '100%': { opacity: 0 } };
 
-/** Tampilan "Tersimpan" di tengah layar; tidak menghalangi sentuhan. */
-function SavedFlash() {
+/** Tampilan "Tersimpan" atau "Terhapus" di tengah layar; tidak menghalangi sentuhan. */
+function ResultFlash({ kind }: { kind: NonNullable<ToastData['flash']> }) {
   const c = useTheme();
   const motion = useMotion();
   const [visible, setVisible] = useState(true);
@@ -102,8 +104,12 @@ function SavedFlash() {
   return (
     <Animated.View style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center', pointerEvents: 'none', zIndex: 99, animationName: FLASH, animationDuration: FLASH_MS, animationFillMode: 'both' }}>
       <View style={{ alignItems: 'center', gap: 12, paddingVertical: 24, paddingHorizontal: 36, borderRadius: c.radius, backgroundColor: c.card, borderWidth: c.borderWidth, borderColor: c.border }}>
-        <AiAssemble />
-        <Text style={{ color: c.text, fontSize: 18, fontFamily: c.font.semibold }}>{tr('Tersimpan')}</Text>
+        {kind === 'saved' ? <AiAssemble /> : (
+          <Animated.View style={{ width: 72, height: 72, borderRadius: 36, alignItems: 'center', justifyContent: 'center', backgroundColor: `${c.red}22`, animationName: POP, animationDuration: 420, animationFillMode: 'both' }}>
+            <Trash2 size={34} color={c.red} />
+          </Animated.View>
+        )}
+        <Text style={{ color: c.text, fontSize: 18, fontFamily: c.font.semibold }}>{kind === 'saved' ? tr('Tersimpan') : tr('Terhapus')}</Text>
       </View>
     </Animated.View>
   );
@@ -117,7 +123,7 @@ export function ToastHost({ inSheet }: { inSheet?: boolean }) {
   if (!current || (!inSheet && sheets > 0)) return null;
   return (
     <>
-    {current.undo && <SavedFlash key={`flash-${current.id}`} />}
+    {current.flash && <ResultFlash key={`flash-${current.id}`} kind={current.flash} />}
     <View style={{ position: 'absolute', top: insets.top + 12, left: 12, right: 12, alignItems: 'center', pointerEvents: 'box-none', zIndex: 100 }}>
       <ToastCard key={current.id} data={current} />
     </View>

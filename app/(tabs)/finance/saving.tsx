@@ -4,13 +4,14 @@ import { useTheme } from '../../../src/constants/theme';
 import { View } from 'react-native';
 import { Button, Card, Chips, DateField, Empty, Grid, Input, MoneyInput, Progress, Row, Screen, Sheet, T } from '../../../src/modules/ui';
 import { useFinance } from '../../../src/services/financeData';
-import { deleteSavingGoal, deleteSavingRecord, insertSavingGoal, insertSavingRecord } from '../../../src/services/localDb';
+import { deleteSavingGoal, deleteSavingRecord, insertSavingGoal, insertSavingRecord, saveRow } from '../../../src/services/localDb';
 import { flushToSupabase } from '../../../src/services/syncQueue';
 import { notifySavingGoalCreated, syncSavingReminders } from '../../../src/services/notificationService';
 import { localDate, newId, rupiah } from '../../../src/lib/format';
 import { confirm } from '../../../src/lib/confirm';
 import { toast } from '../../../src/lib/toast';
 import { tr, trName } from '../../../src/lib/i18n';
+import type { SavingGoal } from '../../../src/types';
 
 type Freq = 'Harian' | 'Mingguan' | 'Bulanan' | 'Tidak Ada';
 
@@ -38,6 +39,19 @@ export default function Saving() {
     toast.saved(tr('Target tabungan berhasil tersimpan.'), async () => { await deleteSavingGoal(id); await syncSavingReminders(); });
     done();
   };
+
+  const removeGoal = (g: SavingGoal & { current_amount: number }) =>
+    confirm(tr('Hapus tabungan?'), tr('Dana yang sudah disisihkan kembali ke saldo.'), async () => {
+      const { current_amount, ...row } = g;
+      const records = data?.records.filter((r) => r.saving_goal_id === g.id) ?? [];
+      await deleteSavingGoal(g.id);
+      toast.deleted(tr('Tabungan {0} berhasil dihapus.', g.title), async () => {
+        await saveRow('saving_goals', { ...row });
+        for (const r of records) await saveRow('saving_records', { ...r });
+        await syncSavingReminders();
+      });
+      done();
+    });
 
   const addDeposit = async () => {
     const target = data?.goals.find((g) => g.id === deposit?.id);
@@ -71,7 +85,7 @@ export default function Saving() {
             <Row>
               <Button label={tr('Setor')} style={{ flex: 1 }} disabled={g.current_amount >= g.target_amount} onPress={() => setDeposit({ id: g.id, amount: 0 })} />
               <Button label={tr('Riwayat')} variant="outline" onPress={() => setHistoryId(historyId === g.id ? null : g.id)} />
-              <Button label={tr('Hapus')} variant="danger" onPress={() => confirm(tr('Hapus tabungan?'), tr('Dana yang sudah disisihkan kembali ke saldo.'), async () => { await deleteSavingGoal(g.id); done(); })} />
+              <Button label={tr('Hapus')} variant="danger" onPress={() => removeGoal(g)} />
             </Row>
             {historyId === g.id && (
               <View style={{ gap: 4 }}>
