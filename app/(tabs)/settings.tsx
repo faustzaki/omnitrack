@@ -147,7 +147,7 @@ export default function SettingsScreen() {
         <T bold style={{ flex: 1 }}>{tr('Saran AI otomatis')}</T>
         <Toggle label={tr('Saran AI otomatis')} value={s.autoAdvice} onChange={s.setAutoAdvice} />
       </Row>
-      <T muted size={12}>{tr('Sekali sehari, ringkasan keuanganmu dikirim ke Google Gemini untuk dibuatkan saran.')}</T>
+      <T muted size={12}>{tr('Saat ganti hari atau ada pengeluaran tidak biasa, ringkasan keuanganmu dikirim ke Google Gemini untuk dibuatkan insight.')}</T>
       <T size={12} muted>{tr('Gaya bicara AI')}</T>
       <Chips options={PERSONALITIES.map((p) => ({ ...p, label: tr(p.label) }))} value={s.aiPersonality} onChange={s.setAiPersonality} />
       <T muted size={12}>{tr(PERSONALITIES.find((p) => p.value === s.aiPersonality)?.desc ?? '')}</T>

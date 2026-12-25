@@ -1,20 +1,24 @@
 import React from 'react';
 import { View } from 'react-native';
+import type { Insight } from '../../lib/finance';
 import { tr } from '../../lib/i18n';
 import { Row, T } from '../ui';
 import { AiMark } from '../ui/Logo';
 
-/** Saran buatan AI, ditandai ikon supaya beda dari insight yang dihitung aplikasi. */
-export function AiAdvice({ list }: { list: string[] }) {
+/** Insight buatan AI, ditandai ikon supaya beda dari pengamatan yang dihitung aplikasi. */
+export function AiAdvice({ list, mask }: { list: Insight[]; mask: (text: string) => string }) {
   if (list.length === 0) return null;
   return (
-    <View style={{ gap: 8 }}>
+    <View style={{ gap: 10 }}>
       <Row style={{ gap: 8 }}>
         <AiMark />
-        <T bold size={13}>{tr('Saran OmniAI')}</T>
+        <T bold>{tr('Insight OmniAI')}</T>
       </Row>
-      {list.map((text, i) => (
-        <T key={i} size={13} style={{ paddingLeft: 28 }}>{text}</T>
+      {list.map((i) => (
+        <View key={i.id} style={{ gap: 2, paddingLeft: 28 }}>
+          <T bold size={13}>{mask(i.title)}</T>
+          <T muted size={13}>{mask(i.body)}</T>
+        </View>
       ))}
     </View>
   );

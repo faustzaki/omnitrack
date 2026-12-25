@@ -3,6 +3,7 @@ import { Platform, View } from 'react-native';
 import { useTheme } from '../../constants/theme';
 import { REPLY_STEP_MS } from '../../lib/haptics';
 import { Progress, T } from '../ui';
+import { AiMark } from '../ui/Logo';
 import { Reveal } from '../ui/motion';
 
 // Di web, kata atau tautan panjang tidak patah sendiri dan bisa keluar dari bubble.
@@ -68,7 +69,12 @@ export function Reply({ blocks, fresh }: { blocks: Block[]; fresh?: boolean }) {
       case 'item':
         return <View style={{ flexDirection: 'row', gap: 8 }}><T style={{ lineHeight: 21 }}>{b.marker}</T>{rich(b.text)}</View>;
       case 'quote':
-        return <View style={{ marginVertical: 2, paddingVertical: 8, paddingHorizontal: 12, borderRadius: Math.min(c.radius, 12), backgroundColor: `${c.primary}1F` }}>{rich(b.text)}</View>;
+        return (
+          <View style={{ flexDirection: 'row', gap: 8, marginVertical: 2, paddingVertical: 8, paddingHorizontal: 10, borderRadius: Math.min(c.radius, 12), backgroundColor: `${c.primary}1F` }}>
+            <AiMark size={17} />
+            {rich(b.text)}
+          </View>
+        );
       case 'bar':
         return (
           <View style={{ gap: 5, paddingVertical: 3, minWidth: 220 }}>

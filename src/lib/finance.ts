@@ -1,7 +1,7 @@
 // Logika keuangan murni (tanpa React / database) supaya mudah dites.
 import { localDate, parseDate, rupiah } from './format';
-import type { Budget, Recurring, Transaction, Transfer, Wallet } from '../types';
-import { english, tr, trName } from './i18n';
+import type { Recurring, Transaction, Transfer, Wallet } from '../types';
+import { english, tr } from './i18n';
 
 export const DEFAULT_WALLET_ID = 'cash';
 
@@ -54,6 +54,30 @@ export function nextDate(date: string, frequency: Recurring['frequency'], anchor
   }
   const lastDay = new Date(d.getFullYear(), d.getMonth() + 2, 0).getDate();
   return localDate(new Date(d.getFullYear(), d.getMonth() + 1, Math.min(anchorDay, lastDay)));
+}
+
+export const WEEKDAYS = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+
+/** Jatuh tempo pertama mulai hari ini. `pick`: tanggal 1–31 untuk bulanan, hari 0 (Minggu)–6 untuk mingguan. */
+export function firstDue(frequency: Recurring['frequency'], pick: number, today = localDate()): string {
+  const d = parseDate(today);
+  if (frequency === 'weekly') {
+    d.setDate(d.getDate() + ((pick - d.getDay() + 7) % 7));
+    return localDate(d);
+  }
+  const inMonth = (offset: number) => {
+    const lastDay = new Date(d.getFullYear(), d.getMonth() + offset + 1, 0).getDate();
+    return localDate(new Date(d.getFullYear(), d.getMonth() + offset, Math.min(pick, lastDay)));
+  };
+  const now = inMonth(0);
+  return now >= today ? now : inMonth(1);
+}
+
+/** Berapa hari sebuah jadwal sudah lewat; negatif berarti belum jatuh tempo. */
+export const daysLate = (next: string, today = localDate()) => Math.round((parseDate(today).getTime() - parseDate(next).getTime()) / 86400000);
+
+export function scheduleLabel(r: Pick<Recurring, 'frequency' | 'next_date' | 'anchor_day'>): string {
+  return r.frequency === 'weekly' ? tr('Setiap hari {0}', tr(WEEKDAYS[parseDate(r.next_date).getDay()]!)) : tr('Setiap tanggal {0}', r.anchor_day);
 }
 
 export interface SafeToSpend {
@@ -113,71 +137,50 @@ export function safeToSpend(input: {
 
 export interface Insight {
   id: string;
-  level: 'danger' | 'warn' | 'good' | 'info';
   title: string;
   body: string;
 }
 
-export function buildInsights(input: {
-  txs: Transaction[];
-  budgets: Budget[];
-  recurring: Recurring[];
-  balance: number;
-  dailyLimit: number;
-  now?: Date;
-}): Insight[] {
-  const { txs, budgets, recurring, balance, dailyLimit, now = new Date() } = input;
+/** Pola belanja yang tidak biasa. Pengingat (tagihan, budget, batas harian) ada di lonceng, bukan di sini. */
+export function findAnomalies(txs: Transaction[], now = new Date()): Insight[] {
   const out: Insight[] = [];
   const today = localDate(now);
+  const ago = (n: number) => localDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() - n));
+  const expenses = txs.filter((t) => t.type === 'expense' && t.date <= today);
+
+  // Satu transaksi seminggu terakhir yang jauh di atas kebiasaan kategorinya.
+  const big = expenses
+    .filter((t) => t.date > ago(7) && t.amount >= 50000)
+    .map((t) => {
+      const past = expenses.filter((x) => x.id !== t.id && x.category === t.category && x.date > ago(90)).map((x) => x.amount).sort((a, b) => a - b);
+      return { t, usual: past.length >= 4 ? past[Math.floor(past.length / 2)]! : 0 };
+    })
+    .filter((x) => x.usual > 0 && x.t.amount >= x.usual * 3)
+    .sort((a, b) => b.t.amount / b.usual - a.t.amount / a.usual)[0];
+  if (big) {
+    out.push({ id: `big-${big.t.id}`, title: tr('{0} kali ini tidak biasa', big.t.category), body: tr('{0} pada {1}, padahal biasanya sekitar {2}.', rupiah(big.t.amount), big.t.date, rupiah(big.usual)) });
+  }
+
+  // Dibandingkan dengan periode yang sama bulan lalu (tanggal 1 sampai hari ini).
   const cur = monthSummary(txs, monthKey(now));
-
-  const spentToday = txs.filter((t) => t.type === 'expense' && t.date === today).reduce((s, t) => s + t.amount, 0);
-  if (dailyLimit > 0 && spentToday > dailyLimit) {
-    out.push({ id: 'daily', level: 'danger', title: tr('Lewat batas harian'), body: tr('Hari ini sudah {0}, lebih {1} dari batas.', rupiah(spentToday), rupiah(spentToday - dailyLimit)) });
-  }
-
-  for (const b of budgets) {
-    const used = cur.byCategory[b.category] ?? 0;
-    const ratio = b.amount > 0 ? used / b.amount : 0;
-    if (ratio > 1) out.push({ id: `budget-${b.category}`, level: 'danger', title: tr('Budget {0} jebol', b.category), body: tr('Terpakai {0} dari {1}.', rupiah(used), rupiah(b.amount)) });
-    else if (ratio >= 0.8) out.push({ id: `budget-${b.category}`, level: 'warn', title: tr('Budget {0} hampir habis', b.category), body: tr('Sisa {0} untuk bulan ini.', rupiah(b.amount - used)) });
-  }
-
-  const limit = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 3);
-  const due = recurring.filter((r) => r.type === 'expense' && r.next_date <= localDate(limit));
-  if (due.length > 0) {
-    out.push({ id: 'due', level: 'warn', title: tr('{0} tagihan jatuh tempo', due.length), body: due.map((r) => `${r.note || trName(r.category)} ${rupiah(r.amount)}`).join(', ') });
-  }
-
-  // Bandingkan dengan periode yang sama bulan lalu (tanggal 1 s/d hari ini).
-  const prevMonth = monthKey(shiftMonth(now, -1));
-  const prevSame = monthSummary(txs.filter((t) => Number(t.date.slice(8, 10)) <= now.getDate()), prevMonth);
+  const prev = monthSummary(txs.filter((t) => Number(t.date.slice(8, 10)) <= now.getDate()), monthKey(shiftMonth(now, -1)));
   const spike = Object.entries(cur.byCategory)
-    .map(([c, v]) => ({ c, v, before: prevSame.byCategory[c] ?? 0 }))
+    .map(([c, v]) => ({ c, v, before: prev.byCategory[c] ?? 0 }))
     .filter((x) => x.before > 0 && x.v >= x.before * 1.3 && x.v - x.before >= 50000)
     .sort((a, b) => b.v - b.before - (a.v - a.before))[0];
   if (spike) {
-    out.push({ id: 'spike', level: 'warn', title: tr('{0} naik {1}%', spike.c, Math.round((spike.v / spike.before - 1) * 100)), body: tr('{0} vs {1} di periode yang sama bulan lalu.', rupiah(spike.v), rupiah(spike.before)) });
+    out.push({ id: `spike-${spike.c}-${monthKey(now)}`, title: tr('{0} naik {1}%', spike.c, Math.round((spike.v / spike.before - 1) * 100)), body: tr('{0} vs {1} di periode yang sama bulan lalu.', rupiah(spike.v), rupiah(spike.before)) });
   }
 
-  // Proyeksi baru bermakna setelah beberapa hari data.
-  const day = now.getDate();
-  const daysLeft = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() - day;
-  if (day >= 5 && daysLeft > 0 && cur.expense > 0) {
-    const projected = balance - (cur.expense / day) * daysLeft;
-    out.push(
-      projected < 0
-        ? { id: 'forecast', level: 'danger', title: tr('Saldo bisa habis sebelum akhir bulan'), body: tr('Dengan pola sekarang, kurang sekitar {0}.', rupiah(-projected)) }
-        : { id: 'forecast', level: 'info', title: tr('Perkiraan akhir bulan'), body: tr('Saldo kira-kira tersisa {0}.', rupiah(projected)) },
-    );
+  // Hari ini jauh lebih boros daripada rata-rata harian 30 hari terakhir.
+  const spentToday = expenses.filter((t) => t.date === today).reduce((n, t) => n + t.amount, 0);
+  const before = expenses.filter((t) => t.date < today && t.date >= ago(30));
+  const days = new Set(before.map((t) => t.date)).size;
+  const average = before.reduce((n, t) => n + t.amount, 0) / 30;
+  if (days >= 7 && spentToday >= 50000 && spentToday >= average * 3) {
+    out.push({ id: `day-${today}`, title: tr('Hari ini lebih boros dari biasanya'), body: tr('Sudah keluar {0}, rata-rata harianmu {1}.', rupiah(spentToday), rupiah(average)) });
   }
-
-  if (cur.income > 0 && cur.expense <= cur.income * 0.8) {
-    out.push({ id: 'rate', level: 'good', title: tr('Arus kas sehat'), body: tr('{0}% pemasukan bulan ini masih utuh.', Math.round((1 - cur.expense / cur.income) * 100)) });
-  }
-
-  const order = { danger: 0, warn: 1, info: 2, good: 3 };
-  return out.sort((a, b) => order[a.level] - order[b.level]);
+  return out;
 }
 
 const KEYWORDS: [string, RegExp][] = [

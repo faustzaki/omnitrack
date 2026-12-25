@@ -6,8 +6,8 @@ import { ArrowDownLeft, ArrowUpRight, Camera, ChevronRight, Eye, EyeOff, PiggyBa
 import { Amount, Button, Card, Columns, Empty, Hero, Press, Row, Screen, Sheet, T } from '../../src/modules/ui';
 import { useTheme } from '../../src/constants/theme';
 import { useFinance } from '../../src/services/financeData';
-import { buildInsights, monthKey, monthSummary } from '../../src/lib/finance';
-import { rupiah } from '../../src/lib/format';
+import { findAnomalies, monthKey, monthSummary, type Insight } from '../../src/lib/finance';
+import { localDate, rupiah } from '../../src/lib/format';
 import { usePrivacy } from '../../src/lib/privacy';
 import { useSettingsStore } from '../../src/stores/settingsStore';
 import { loadAdvice } from '../../src/services/adviceCache';
@@ -27,12 +27,14 @@ export default function Dashboard() {
   const compact = useCompact();
   const [open, setOpen] = useState(false);
   const { data } = useFinance();
-  const { language, userName, dailyTarget, autoAdvice, setHideBalance } = useSettingsStore();
+  const { language, userName, autoAdvice, setHideBalance } = useSettingsStore();
   const { hidden, total, mask } = usePrivacy();
-  const [advice, setAdvice] = useState<string[]>([]);
+  const [advice, setAdvice] = useState<Insight[]>([]);
   const hasData = !!data && data.txs.length > 0;
 
-  // Saran AI muncul sendiri: maksimal sekali sehari, hanya saat online dan ada data.
+  // Insight AI muncul sendiri: dibuat ulang saat ganti hari atau ada pola baru yang tidak biasa.
+  const anomalies = data ? findAnomalies(data.txs) : [];
+  const signature = [localDate(), language, ...anomalies.map((a) => a.id)].join('|');
   useEffect(() => {
     if (!autoAdvice || !hasData) {
       setAdvice([]);
@@ -40,13 +42,13 @@ export default function Dashboard() {
     }
     let alive = true;
     NetInfo.fetch().then(async (net) => {
-      const list = await loadAdvice(net.isConnected !== false, language);
+      const list = await loadAdvice(net.isConnected !== false, signature);
       if (alive) setAdvice(list);
     });
     return () => {
       alive = false;
     };
-  }, [autoAdvice, hasData, language]);
+  }, [autoAdvice, hasData, signature]);
 
   useEffect(() => {
     if (data) syncWidget(data);
@@ -56,8 +58,10 @@ export default function Dashboard() {
 
   const now = new Date();
   const month = monthSummary(data.txs, monthKey(now));
-  const insights = buildInsights({ txs: data.txs, budgets: data.budgets, recurring: data.recurring, balance: data.balance, dailyLimit: dailyTarget, now });
-  const levelColor = { danger: c.red, warn: c.amber, info: c.primary, good: c.green };
+  const hide = (text: string) => mask(text, data.balance);
+  // Pengamatan lokal hanya dipakai selagi belum ada insight dari AI.
+  const insights = advice.length ? [] : anomalies;
+  const late = data.recurring.some((r) => r.next_date < localDate());
 
   const menu = [
     { label: tr('Dompet'), icon: WalletIcon, path: '/finance/wallets' },
@@ -77,12 +81,12 @@ export default function Dashboard() {
       <T size={40} display color={c.onHero} numberOfLines={1}>{total(data.balance)}</T>
     </View>
   );
-  const top = insights[0];
-  const more = insights.length + advice.length;
-  const insightRow = (i: (typeof insights)[number]) => (
-    <View key={i.id} style={{ borderLeftWidth: 3, borderColor: levelColor[i.level], paddingLeft: 10 }}>
+  const top = advice[0] ?? insights[0];
+  const more = advice.length || insights.length;
+  const insightRow = (i: Insight) => (
+    <View key={i.id} style={{ borderLeftWidth: 3, borderColor: c.amber, paddingLeft: 10 }}>
       <T bold size={13}>{i.title}</T>
-      <T muted size={13}>{mask(i.body, data.balance)}</T>
+      <T muted size={13}>{hide(i.body)}</T>
     </View>
   );
 
@@ -107,11 +111,10 @@ export default function Dashboard() {
 
         <DetectedCard data={data} />
 
-        {more > 0 && (
+        {top && (
           <Press accessibilityLabel={tr('Lihat insight')} onPress={() => setOpen(true)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, borderRadius: c.radius, backgroundColor: c.card, borderWidth: c.borderWidth, borderColor: c.border, boxShadow: c.shadow }}>
-            {top ? <Idea size={18} color={levelColor[top.level]} /> : <AiMark />}
-            <T bold size={13} numberOfLines={1} style={{ flex: 1 }}>{top?.title ?? tr('Saran untukmu')}</T>
-            {top && advice.length > 0 && <AiMark />}
+            {advice.length ? <AiMark /> : <Idea size={18} color={c.amber} />}
+            <T bold size={13} numberOfLines={1} style={{ flex: 1 }}>{hide(top.title)}</T>
             {more > 1 && <T muted size={12}>+{more - 1}</T>}
             <ChevronRight size={18} color={c.muted} />
           </Press>
@@ -137,8 +140,8 @@ export default function Dashboard() {
         </Card>
 
         <Sheet visible={open} title={tr('Insight')} onClose={() => setOpen(false)}>
-          {insights.slice(0, 4).map(insightRow)}
-          <AiAdvice list={advice.map((a) => mask(a, data.balance))} />
+          {insights.map(insightRow)}
+          <AiAdvice list={advice} mask={hide} />
         </Sheet>
       </Screen>
     );
@@ -192,25 +195,23 @@ export default function Dashboard() {
         {menu.map(({ label, icon: Icon, path }) => (
           <Press key={path} onPress={() => router.navigate(path as never)} style={{ flex: 1, alignItems: 'center', gap: 6, paddingVertical: 14, borderRadius: c.radius, backgroundColor: c.card, borderWidth: c.borderWidth, borderColor: c.border, boxShadow: c.shadow }}>
             <Icon size={20} color={c.primary} />
+            {late && path === '/finance/recurring' && <View accessibilityLabel={tr('Ada jadwal yang lewat jatuh tempo')} style={{ position: 'absolute', top: 10, right: 14, width: 9, height: 9, borderRadius: 5, backgroundColor: c.red }} />}
             <T size={12}>{label}</T>
           </Press>
         ))}
       </Row>}
         </>}
         right={<>
-      {(insights.length > 0 || advice.length > 0) && (
+      {top && (
         <Card>
-          <Row>
-            <Idea size={18} color={c.primary} />
-            <T bold>{tr('Insight untukmu')}</T>
-          </Row>
-          {insights.slice(0, 4).map((i) => (
-            <View key={i.id} style={{ borderLeftWidth: 3, borderColor: levelColor[i.level], paddingLeft: 10 }}>
-              <T bold size={13}>{i.title}</T>
-              <T muted size={13}>{mask(i.body, data.balance)}</T>
-            </View>
-          ))}
-          <AiAdvice list={advice.map((a) => mask(a, data.balance))} />
+          {insights.length > 0 && (
+            <Row>
+              <Idea size={18} color={c.primary} />
+              <T bold>{tr('Insight untukmu')}</T>
+            </Row>
+          )}
+          {insights.map(insightRow)}
+          <AiAdvice list={advice} mask={hide} />
         </Card>
       )}
 

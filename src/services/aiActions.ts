@@ -10,11 +10,11 @@ import { tr, trName } from '../lib/i18n';
 // di sini, ditampilkan ke pengguna, dan baru dijalankan setelah pengguna menekan Simpan.
 
 const OPS = [
-  'tambah_transaksi', 'ubah_transaksi', 'hapus_transaksi', 'transfer',
+  'tambah_transaksi', 'ubah_transaksi', 'hapus_transaksi', 'transfer', 'hapus_transfer',
   'atur_budget', 'hapus_budget',
-  'tambah_target', 'hapus_target', 'setor_tabungan',
-  'tambah_rutin', 'bayar_rutin', 'hapus_rutin',
-  'tambah_dompet',
+  'tambah_target', 'ubah_target', 'hapus_target', 'setor_tabungan', 'hapus_setoran',
+  'tambah_rutin', 'ubah_rutin', 'bayar_rutin', 'hapus_rutin',
+  'tambah_dompet', 'ubah_dompet', 'hapus_dompet',
 ] as const;
 const MAX_ACTIONS = 20;
 
@@ -22,6 +22,15 @@ export type AiAction = Record<string, unknown> & { aksi: (typeof OPS)[number] };
 type Undo = () => Promise<unknown>;
 export type Step = { title: string; detail: string; danger?: boolean };
 type Plan = Step & { run: () => Promise<Undo> };
+
+/** Halaman tempat hasil sebuah aksi bisa dilihat. */
+export function actionPage(aksi: string): { name: string; path: string } {
+  if (aksi.endsWith('_budget')) return { name: 'Budget', path: '/finance/budget' };
+  if (aksi.endsWith('_rutin') && aksi !== 'bayar_rutin') return { name: 'Transaksi rutin', path: '/finance/recurring' };
+  if (/_target$|_tabungan$|_setoran$/.test(aksi)) return { name: 'Tabungan', path: '/finance/saving' };
+  if (/_dompet$|transfer$/.test(aksi)) return { name: 'Dompet', path: '/finance/wallets' };
+  return { name: 'Riwayat', path: '/finance/history' };
+}
 
 const text = (description: string) => ({ type: 'STRING', description });
 
@@ -57,17 +66,21 @@ export const AI_TOOLS = [
               items: {
                 type: 'OBJECT',
                 properties: {
-                  aksi: { type: 'STRING', enum: [...OPS] },
+                  aksi: {
+                    type: 'STRING',
+                    enum: [...OPS],
+                    description: 'atur_budget: membuat atau mengubah batas belanja bulanan per kategori (budget, anggaran, jatah). tambah_rutin dan ubah_rutin: hanya tagihan atau pemasukan yang berulang di tanggal atau hari tertentu (kos, wifi, gaji), bukan untuk budget.',
+                  },
                   id: text('Id data yang diubah, dihapus, disetor, atau dibayar'),
                   jenis: { type: 'STRING', enum: ['expense', 'income'] },
                   nominal: { type: 'NUMBER', description: 'Rupiah, angka murni' },
                   kategori: text('Kategori transaksi, budget, atau jadwal'),
                   catatan: text('Catatan singkat'),
-                  tanggal: text('YYYY-MM-DD. Untuk tambah_rutin: jatuh tempo berikutnya. Untuk tambah_target: tenggat'),
+                  tanggal: text('YYYY-MM-DD. Untuk tambah_rutin dan ubah_rutin: jatuh tempo berikutnya. Untuk target: tenggat'),
                   dompet: text('Nama dompet; untuk transfer: dompet asal'),
                   dompet_tujuan: text('Nama dompet tujuan transfer'),
-                  nama: text('Nama dompet atau target tabungan baru'),
-                  frekuensi: { type: 'STRING', enum: ['weekly', 'monthly'], description: 'Untuk tambah_rutin' },
+                  nama: text('Nama dompet, target tabungan, atau jadwal rutin'),
+                  frekuensi: { type: 'STRING', enum: ['weekly', 'monthly'], description: 'Untuk tambah_rutin dan ubah_rutin' },
                 },
                 required: ['aksi'],
               },
@@ -179,6 +192,15 @@ function planOne(a: AiAction, d: Finance): Plan {
         run: async () => { await saveRow('transfers', row); return () => removeRow('transfers', row.id); },
       };
     }
+    case 'hapus_transfer': {
+      const old = pick(d.transfers, a, 'transfer');
+      return {
+        title: tr('Hapus transfer {0}', rupiah(old.amount)),
+        detail: `${trName(walletName(d, old.from_wallet_id))} → ${trName(walletName(d, old.to_wallet_id))} · ${old.date}`,
+        danger: true,
+        run: async () => { await removeRow('transfers', old.id); return restore('transfers', old); },
+      };
+    }
     case 'atur_budget': {
       const name = category(a.kategori, 'expense');
       const id = `budget-${name}`;
@@ -208,6 +230,36 @@ function planOne(a: AiAction, d: Finance): Plan {
         title: tr('Target tabungan {0}', title),
         detail: row.target_date ? tr('{0} · sampai {1}', rupiah(row.target_amount), row.target_date) : rupiah(row.target_amount),
         run: async () => { await saveRow('saving_goals', row); return () => deleteSavingGoal(row.id); },
+      };
+    }
+    case 'ubah_target': {
+      const { current_amount, ...old } = pick(d.goals, a, 'target tabungan');
+      const next = {
+        ...old,
+        title: str(a.nama).slice(0, 60) || old.title,
+        target_amount: a.nominal === undefined ? old.target_amount : money(a),
+        target_date: str(a.tanggal) ? day(a.tanggal) : old.target_date,
+      };
+      if (next.target_amount < current_amount) throw new Error(tr('target tidak boleh di bawah uang yang sudah terkumpul ({0})', rupiah(current_amount)));
+      const changes = [
+        old.title !== next.title && `${old.title} → ${next.title}`,
+        old.target_amount !== next.target_amount && `${rupiah(old.target_amount)} → ${rupiah(next.target_amount)}`,
+        old.target_date !== next.target_date && `${old.target_date ?? '-'} → ${next.target_date}`,
+      ].filter(Boolean);
+      if (!changes.length) throw new Error(tr('{0} tidak mengubah apa pun', a.aksi));
+      return {
+        title: tr('Ubah target {0}', old.title),
+        detail: changes.join(' · '),
+        run: async () => { await saveRow('saving_goals', next as unknown as Row); return restore('saving_goals', old); },
+      };
+    }
+    case 'hapus_setoran': {
+      const old = pick(d.records, a, 'setoran');
+      return {
+        title: tr('Hapus setoran {0}', rupiah(old.amount)),
+        detail: `${d.goals.find((g) => g.id === old.saving_goal_id)?.title ?? '-'} · ${old.date}`,
+        danger: true,
+        run: async () => { await deleteSavingRecord(old.id); return restore('saving_records', old); },
       };
     }
     case 'hapus_target': {
@@ -252,6 +304,37 @@ function planOne(a: AiAction, d: Finance): Plan {
         run: async () => { await saveRow('recurring', row); return () => removeRow('recurring', row.id); },
       };
     }
+    case 'ubah_rutin': {
+      const old: Recurring = pick(d.recurring, a, 'jadwal rutin');
+      const type = a.jenis === 'income' || a.jenis === 'expense' ? a.jenis : old.type;
+      const next_date = day(a.tanggal, old.next_date);
+      const next: Recurring = {
+        ...old,
+        type,
+        amount: a.nominal === undefined ? old.amount : money(a),
+        category: a.kategori === undefined ? old.category : category(a.kategori, type),
+        note: str(a.catatan || a.nama).slice(0, 60) || old.note,
+        wallet_id: a.dompet === undefined ? old.wallet_id : wallet(d, a.dompet),
+        frequency: a.frekuensi === 'weekly' || a.frekuensi === 'monthly' ? a.frekuensi : old.frequency,
+        next_date,
+        anchor_day: str(a.tanggal) ? parseDate(next_date).getDate() : old.anchor_day,
+      };
+      const changes = [
+        old.type !== next.type && `${label(old.type)} → ${label(next.type)}`,
+        old.amount !== next.amount && `${rupiah(old.amount)} → ${rupiah(next.amount)}`,
+        old.category !== next.category && `${trName(old.category)} → ${trName(next.category)}`,
+        old.note !== next.note && `${old.note || tr('tanpa catatan')} → ${next.note}`,
+        old.wallet_id !== next.wallet_id && `${trName(walletName(d, old.wallet_id))} → ${trName(walletName(d, next.wallet_id))}`,
+        old.frequency !== next.frequency && `${trName(old.frequency === 'weekly' ? 'Mingguan' : 'Bulanan')} → ${trName(next.frequency === 'weekly' ? 'Mingguan' : 'Bulanan')}`,
+        old.next_date !== next.next_date && `${old.next_date} → ${next.next_date}`,
+      ].filter(Boolean);
+      if (!changes.length) throw new Error(tr('{0} tidak mengubah apa pun', a.aksi));
+      return {
+        title: tr('Ubah jadwal {0}', old.note || old.category),
+        detail: changes.join(' · '),
+        run: async () => { await saveRow('recurring', next as unknown as Row); return restore('recurring', old); },
+      };
+    }
     case 'bayar_rutin': {
       const old: Recurring = pick(d.recurring, a, 'jadwal rutin');
       const tx = { id: newId(), type: old.type, amount: old.amount, category: old.category, note: old.note, date: day(a.tanggal, localDate()), wallet_id: old.wallet_id };
@@ -284,6 +367,30 @@ function planOne(a: AiAction, d: Finance): Plan {
         title: tr('Tambah dompet {0}', name),
         detail: tr('Saldo awal {0}', rupiah(row.initial_balance)),
         run: async () => { await saveRow('wallets', row); return () => removeRow('wallets', row.id); },
+      };
+    }
+    case 'ubah_dompet': {
+      const old = pick(d.wallets, a, 'dompet');
+      const next = {
+        id: old.id,
+        name: str(a.nama).slice(0, 30) || old.name,
+        initial_balance: a.nominal === undefined ? old.initial_balance : Number(a.nominal) === 0 ? 0 : money(a),
+      };
+      if (next.name === old.name && next.initial_balance === old.initial_balance) throw new Error(tr('{0} tidak mengubah apa pun', a.aksi));
+      return {
+        title: tr('Ubah dompet {0}', old.name),
+        detail: [next.name !== old.name && `${old.name} → ${next.name}`, next.initial_balance !== old.initial_balance && `${rupiah(old.initial_balance)} → ${rupiah(next.initial_balance)}`].filter(Boolean).join(' · '),
+        run: async () => { await saveRow('wallets', next); return restore('wallets', old); },
+      };
+    }
+    case 'hapus_dompet': {
+      const old = pick(d.wallets, a, 'dompet');
+      if (old.id === DEFAULT_WALLET_ID) throw new Error(tr('dompet Tunai tidak bisa dihapus'));
+      return {
+        title: tr('Hapus dompet {0}', old.name),
+        detail: tr('Transaksinya dipindah ke Tunai. Saldo awal dompet ini tidak ikut dipindah.'),
+        danger: true,
+        run: async () => { await removeRow('wallets', old.id); return restore('wallets', old); },
       };
     }
     default:
@@ -350,7 +457,9 @@ export function describeFinance(d: Finance, dailyLimit: number, now = new Date()
     hari_ini: localDate(now),
     batas_harian: dailyLimit || null,
     saldo_total: d.balance,
-    dompet: d.wallets.map((w) => ({ nama: w.name, saldo: d.balances[w.id] ?? 0 })),
+    dompet: d.wallets.map((w) => ({ id: w.id, nama: w.name, saldo: d.balances[w.id] ?? 0 })),
+    transfer_terbaru: d.transfers.slice(-10).map((t) => ({ id: t.id, dari: walletName(d, t.from_wallet_id), ke: walletName(d, t.to_wallet_id), nominal: t.amount, tanggal: t.date })),
+    setoran_terbaru: d.records.slice(-10).map((r) => ({ id: r.id, target_id: r.saving_goal_id, nominal: r.amount, tanggal: r.date })),
     bulan_ini: month(now),
     bulan_lalu: month(shiftMonth(now, -1)),
     budget_bulanan: d.budgets.map((b) => ({ id: b.id, kategori: b.category, batas: b.amount })),

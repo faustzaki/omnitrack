@@ -8,12 +8,13 @@ import { History, Send, Trash2, Plus } from '../../src/modules/ui/icons';
 import { Button, NAV_SPACE, Press, Reveal, Row, Sheet, T } from '../../src/modules/ui';
 import { Backdrop } from '../../src/modules/ui/Backdrop';
 import { AiLoader, Logo } from '../../src/modules/ui/Logo';
+import { ProposalCard } from '../../src/modules/shared/ProposalCard';
 import { parseReply, Reply, WRAP } from '../../src/modules/shared/Reply';
 import { useSettingsStore } from '../../src/stores/settingsStore';
 import { useTheme } from '../../src/constants/theme';
 import { clearChatHistory, getChatHistory, getChatSessions, insertChatMessage, updateChatMessagePreview, type ChatSession } from '../../src/services/localDb';
 import { askOmniAI } from '../../src/services/aiService';
-import { planActions, runPlan, type AiAction, type Step } from '../../src/services/aiActions';
+import { actionPage, planActions, runPlan, type AiAction, type Step } from '../../src/services/aiActions';
 import { loadFinance } from '../../src/services/financeData';
 import { syncRecurringReminders, syncSavingReminders } from '../../src/services/notificationService';
 import { flushToSupabase } from '../../src/services/syncQueue';
@@ -132,15 +133,14 @@ export default function AIScreen() {
     await Promise.allSettled([syncSavingReminders(), loadFinance().then((d) => syncRecurringReminders(d.recurring))]);
   };
 
-  const resolve = async (msg: ChatMessage, accept: boolean) => {
+  /** `chosen`: aksi yang dicentang pengguna; null berarti dibatalkan. */
+  const resolve = async (msg: ChatMessage, chosen: AiAction[] | null) => {
     // Tombol disembunyikan lebih dulu supaya tidak tersimpan dua kali.
     await setPending(msg.id, false);
-    if (!accept) return push({ sender: 'ai', text: tr('Tidak jadi disimpan.') });
+    if (!chosen) return push({ sender: 'ai', text: tr('Tidak jadi disimpan.') });
     try {
-      const proposal = parseProposal(msg.preview_data);
-      if (!proposal) throw new Error(tr('isi usulan tidak terbaca'));
       // Diperiksa ulang karena data bisa berubah sejak usulan dibuat.
-      const plan = planActions(proposal.actions, await loadFinance());
+      const plan = planActions(chosen, await loadFinance());
       const undo = await runPlan(plan);
       const total = plan.length > 1 ? tr('{0} perubahan', plan.length) : tr('Perubahan');
       const deleting = plan.every((s) => s.danger);
@@ -150,7 +150,7 @@ export default function AIScreen() {
         await push({ sender: 'ai', text: tr('{0} tadi sudah dibatalkan.', total) });
         await afterChange();
       });
-      await push({ sender: 'ai', text: tr('Tersimpan:\n{0}', plan.map((s) => `- ${s.title}`).join('\n')) });
+      await push({ sender: 'ai', text: tr('Tersimpan:\n{0}', plan.map((s, i) => `- ${s.title} (${tr(actionPage(chosen[i]!.aksi).name)})`).join('\n')) });
       await afterChange();
     } catch (error) {
       await setPending(msg.id, true);
@@ -196,20 +196,7 @@ export default function AIScreen() {
             const bubble = (
               <View style={{ alignSelf: mine ? 'flex-end' : 'flex-start', maxWidth: '85%', minWidth: 0, overflow: 'hidden', borderRadius: Math.min(c.radius, 18), padding: 12, gap: 8, backgroundColor: mine ? c.primary : c.card, borderWidth: mine && !c.shadow ? 0 : c.borderWidth, borderColor: c.border }}>
                 {reply ? <Reply blocks={reply.blocks} fresh={item.id === fresh} /> : <T color={c.onPrimary} style={WRAP}>{item.text}</T>}
-                {proposal && (
-                  <>
-                    {proposal.steps.map((s, i) => (
-                      <View key={i} style={{ gap: 2, paddingTop: 8, borderTopWidth: 1, borderColor: c.border }}>
-                        <T bold color={s.danger ? c.red : c.text} style={WRAP}>{s.title}</T>
-                        <T muted size={12} style={WRAP}>{s.detail}</T>
-                      </View>
-                    ))}
-                    <Row style={{ flexWrap: 'wrap', marginTop: 2 }}>
-                      <Button label={tr('Batal')} variant="outline" onPress={() => resolve(item, false)} />
-                      <Button label={proposal.steps.some((s) => s.danger) ? tr('Ya, jalankan') : tr('Simpan')} onPress={() => resolve(item, true)} />
-                    </Row>
-                  </>
-                )}
+                {proposal && <ProposalCard actions={proposal.actions} steps={proposal.steps} onSave={(chosen) => resolve(item, chosen)} onCancel={() => resolve(item, null)} />}
               </View>
             );
             // Pertanyaan lanjutan hanya di jawaban terakhir, supaya obrolan lama tetap rapi.

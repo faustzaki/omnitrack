@@ -1,12 +1,11 @@
 import * as SecureStore from 'expo-secure-store';
 import { generateAdvice } from './aiService';
-import { localDate } from '../lib/format';
-import type { Language } from '../lib/i18n';
+import type { Insight } from '../lib/finance';
 
-const KEY = 'daily-advice';
-const inFlight: Partial<Record<Language, Promise<string[]>>> = {};
+const KEY = 'daily-insight';
+const inFlight: Record<string, Promise<Insight[]>> = {};
 
-async function read(): Promise<{ date: string; language?: Language; list: string[] } | null> {
+async function read(): Promise<{ signature: string; list: Insight[] } | null> {
   try {
     const raw = await SecureStore.getItemAsync(KEY);
     return raw ? JSON.parse(raw) : null;
@@ -15,19 +14,22 @@ async function read(): Promise<{ date: string; language?: Language; list: string
   }
 }
 
-/** Saran AI hari ini; dibuat sekali sehari supaya hemat kuota. */
-export async function loadAdvice(online: boolean, language: Language): Promise<string[]> {
+/**
+ * Insight dari AI. `signature` berisi tanggal, bahasa, dan pola tidak biasa yang terdeteksi,
+ * jadi dibuat ulang hanya saat ada yang baru. Selain itu dipakai yang tersimpan supaya hemat kuota.
+ */
+export async function loadAdvice(online: boolean, signature: string): Promise<Insight[]> {
   const cached = await read();
-  if (cached?.date === localDate() && (cached.language ?? 'id') === language) return cached.list;
+  if (cached?.signature === signature) return cached.list;
   if (!online) return [];
-  inFlight[language] ??= generateAdvice()
+  inFlight[signature] ??= generateAdvice()
     .then(async (list) => {
-      await SecureStore.setItemAsync(KEY, JSON.stringify({ date: localDate(), language, list })).catch(() => {});
+      await SecureStore.setItemAsync(KEY, JSON.stringify({ signature, list })).catch(() => {});
       return list;
     })
     .catch(() => [])
     .finally(() => {
-      delete inFlight[language];
+      delete inFlight[signature];
     });
-  return inFlight[language]!;
+  return inFlight[signature]!;
 }
