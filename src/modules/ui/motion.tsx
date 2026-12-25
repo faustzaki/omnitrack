@@ -1,11 +1,11 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Animated as Native, Easing, Platform, Pressable, PressableProps, StyleProp, ViewStyle } from 'react-native';
-import Animated, { useReducedMotion } from 'react-native-reanimated';
+import { useReducedMotion } from 'react-native-reanimated';
 import { useSettingsStore } from '../../stores/settingsStore';
 
-// Semua animasi hanya mengubah transform dan opacity. Yang sering muncul (tekan, muncul,
-// batang) memakai Animated bawaan React Native: nilainya langsung ke view. Reanimated
-// menghitung ulang susunan layar di setiap frame, jadi hanya dipakai untuk animasi sesekali.
+// Semua animasi hanya mengubah transform dan opacity, memakai Animated bawaan React Native:
+// nilainya langsung ke view. Reanimated menghitung ulang susunan layar di setiap frame, jadi
+// hanya dipakai untuk animasi sesekali.
 
 /** Mati kalau pengguna mematikannya di Pengaturan atau di setelan sistem. */
 export function useMotion() {
@@ -30,9 +30,9 @@ function useEnter(duration: number, delay: number) {
   return value;
 }
 
-/** Muncul naik perlahan; `index` memberi jeda berurutan. */
-export function Reveal({ index = 0, style, children }: { index?: number; style?: StyleProp<ViewStyle>; children: React.ReactNode }) {
-  const value = useEnter(220, Math.min(index, 4) * 30);
+/** Muncul naik perlahan; `index` memberi jeda berurutan, `delay` menentukannya langsung. */
+export function Reveal({ index = 0, delay, style, children }: { index?: number; delay?: number; style?: StyleProp<ViewStyle>; children: React.ReactNode }) {
+  const value = useEnter(220, delay ?? Math.min(index, 4) * 30);
   return <Native.View style={[style, { opacity: value, transform: [{ translateY: value.interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) }] }]}>{children}</Native.View>;
 }
 
@@ -53,21 +53,17 @@ export function useGlide(target: number, duration: number) {
   return value;
 }
 
-const LOOPS = {
-  // Bagian logo menebal bergantian, seperti gelombang dari dalam ke luar.
-  pulse: { '0%': { opacity: 0.25, transform: [{ scale: 0.86 }] }, '35%': { opacity: 1, transform: [{ scale: 1 }] }, '65%': { opacity: 1, transform: [{ scale: 1 }] }, '100%': { opacity: 0.25, transform: [{ scale: 0.86 }] } },
-  // Bintang berputar seperempat lalu berhenti sejenak.
-  twinkle: { '0%': { transform: [{ rotate: '0deg' }, { scale: 1 }] }, '30%': { transform: [{ rotate: '45deg' }, { scale: 0.55 }] }, '60%': { transform: [{ rotate: '90deg' }, { scale: 1 }] }, '100%': { transform: [{ rotate: '90deg' }, { scale: 1 }] } },
-};
-
-/** Gerakan berulang, hanya untuk menandai proses yang sedang berjalan. */
-export function Loop({ kind, duration = 1600, delay = 0, style, children }: { kind: keyof typeof LOOPS; duration?: number; delay?: number; style?: StyleProp<ViewStyle>; children?: React.ReactNode }) {
+/** Nilai 0 ke 1 yang berulang selama komponen terpasang; diam di 0 kalau animasi dimatikan. */
+export function useCycle(duration: number) {
   const motion = useMotion();
-  const anim = useMemo(
-    () => motion && { animationName: LOOPS[kind], animationDuration: duration, animationDelay: delay, animationIterationCount: 'infinite' as const, animationTimingFunction: 'ease-in-out' as const, animationFillMode: 'both' as const },
-    [motion, kind, duration, delay],
-  );
-  return <Animated.View style={[style, anim]}>{children}</Animated.View>;
+  const value = useValue(0);
+  useEffect(() => {
+    if (!motion) return value.setValue(0);
+    const run = Native.loop(Native.timing(value, { toValue: 1, duration, easing: Easing.linear, useNativeDriver }));
+    run.start();
+    return () => run.stop();
+  }, [motion, value, duration]);
+  return value;
 }
 
 const AnimatedPressable = Native.createAnimatedComponent(Pressable);

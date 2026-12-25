@@ -16,7 +16,7 @@ import { Logo } from './Logo';
 import { useToast } from '../../lib/toast';
 import { tr, trName } from '../../lib/i18n';
 
-export { Grow, Loop, Press, Reveal } from './motion';
+export { Grow, Press, Reveal } from './motion';
 
 export const NAV_SPACE = 110;
 

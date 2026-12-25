@@ -8,6 +8,7 @@ import { History, Send, Trash2, Plus } from '../../src/modules/ui/icons';
 import { Button, NAV_SPACE, Press, Reveal, Row, Sheet, T } from '../../src/modules/ui';
 import { Backdrop } from '../../src/modules/ui/Backdrop';
 import { AiLoader, Logo } from '../../src/modules/ui/Logo';
+import { parseReply, Reply, WRAP } from '../../src/modules/shared/Reply';
 import { useSettingsStore } from '../../src/stores/settingsStore';
 import { useTheme } from '../../src/constants/theme';
 import { clearChatHistory, getChatHistory, getChatSessions, insertChatMessage, updateChatMessagePreview, type ChatSession } from '../../src/services/localDb';
@@ -19,6 +20,7 @@ import { flushToSupabase } from '../../src/services/syncQueue';
 import { confirm } from '../../src/lib/confirm';
 import { localDate, newId, rupiah } from '../../src/lib/format';
 import { dataChanged, toast } from '../../src/lib/toast';
+import { buzzError, buzzReply } from '../../src/lib/haptics';
 import { useCompact, useLayout } from '../../src/lib/layout';
 import type { ChatMessage } from '../../src/types';
 import { tr, trName } from '../../src/lib/i18n';
@@ -44,38 +46,6 @@ function parseProposal(raw?: string | null): Proposal | null {
   }
 }
 
-// Di web, kata atau tautan panjang tidak patah sendiri dan bisa keluar dari bubble.
-const WRAP = (Platform.OS === 'web' ? { wordBreak: 'break-word', overflowWrap: 'anywhere' } : {}) as object;
-
-/** Format ringan jawaban AI: judul, **tebal**, daftar, dan blok kode. */
-function Reply({ text, color }: { text: string; color: string }) {
-  const c = useTheme();
-  let code = false;
-  return (
-    <View style={{ gap: 4 }}>
-      {text.split('\n').map((line, i) => {
-        if (line.trim().startsWith('```')) {
-          code = !code;
-          return null;
-        }
-        if (!line.trim()) return <View key={i} style={{ height: 4 }} />;
-        const heading = !code && /^\s*#{1,6}\s+/.test(line);
-        const marker = code || heading ? null : line.match(/^\s*([-*•]|\d+[.)])\s+/);
-        const body = heading ? line.replace(/^\s*#{1,6}\s+/, '') : marker ? line.slice(marker[0].length) : line;
-        const parts = code ? [body] : body.replace(/`/g, '').split('**');
-        return (
-          <View key={i} style={{ flexDirection: 'row', gap: 8 }}>
-            {marker && <T color={color}>{/\d/.test(marker[1]!) ? marker[1] : '•'}</T>}
-            <T bold={heading} color={color} style={[{ flexShrink: 1, minWidth: 0, lineHeight: 21, fontFamily: heading ? c.font.semibold : code ? undefined : c.font.body }, WRAP]}>
-              {parts.map((part, n) => (n % 2 ? <T key={n} bold color={color}>{part}</T> : part))}
-            </T>
-          </View>
-        );
-      })}
-    </View>
-  );
-}
-
 /** Ruang di bawah kolom chat yang mengikuti keyboard frame demi frame, di thread UI. */
 function KeyboardSpacer({ rest }: { rest: number }) {
   // Aplikasi ini edge-to-edge, jadi tinggi keyboard dihitung dari tepi bawah layar.
@@ -96,6 +66,7 @@ export default function AIScreen() {
   const [messages, setMessages] = useState<ChatMessage[]>([]); // terbaru di depan
   const [input, setInput] = useState('');
   const [typing, setTyping] = useState(false);
+  const [fresh, setFresh] = useState(''); // id jawaban yang baru datang, bagiannya muncul berurutan
 
   const session = useSettingsStore((s) => s.chatSession);
   const setSession = useSettingsStore((s) => s.setChatSession);
@@ -106,8 +77,8 @@ export default function AIScreen() {
   }, [session]));
 
   // Jawaban bisa datang setelah pindah sesi: simpan ke sesi asalnya, jangan tampilkan di sesi lain.
-  const push = async (msg: Omit<ChatMessage, 'id' | 'created_at'>, sid = session) => {
-    const full = { ...msg, id: newId(), created_at: new Date().toISOString() };
+  const push = async (msg: Omit<ChatMessage, 'id' | 'created_at'>, sid = session, id = newId()) => {
+    const full = { ...msg, id, created_at: new Date().toISOString() };
     if (useSettingsStore.getState().chatSession === sid) setMessages((prev) => [full, ...prev]);
     await insertChatMessage({ ...full, session_id: sid });
   };
@@ -137,8 +108,12 @@ export default function AIScreen() {
       await push({ sender: 'user', text: value });
       const { text: reply, actions } = await askOmniAI(value, history);
       const steps = actions && planActions(actions, await loadFinance()).map(({ title, detail, danger }) => ({ title, detail, danger }));
-      await push({ sender: 'ai', text: reply, is_preview: actions ? 1 : 0, preview_data: actions ? JSON.stringify({ actions, steps }) : null });
+      const id = newId();
+      setFresh(id);
+      buzzReply(parseReply(reply).blocks.length);
+      await push({ sender: 'ai', text: reply, is_preview: actions ? 1 : 0, preview_data: actions ? JSON.stringify({ actions, steps }) : null }, session, id);
     } catch (error) {
+      buzzError();
       await push({ sender: 'ai', text: tr('Gagal menjawab. {0}', error instanceof Error ? error.message : tr('Tidak bisa menghubungi AI.')) });
     } finally {
       setTyping(false);
@@ -214,12 +189,13 @@ export default function AIScreen() {
           keyExtractor={(m) => m.id}
           contentContainerStyle={{ padding: 16, gap: 10 }}
           ListHeaderComponent={typing ? <AiLoader /> : null}
-          renderItem={({ item }) => {
+          renderItem={({ item, index }) => {
             const mine = item.sender === 'user';
             const proposal = item.is_preview ? parseProposal(item.preview_data) : null;
-            return (
+            const reply = mine ? null : parseReply(item.text);
+            const bubble = (
               <View style={{ alignSelf: mine ? 'flex-end' : 'flex-start', maxWidth: '85%', minWidth: 0, overflow: 'hidden', borderRadius: Math.min(c.radius, 18), padding: 12, gap: 8, backgroundColor: mine ? c.primary : c.card, borderWidth: mine && !c.shadow ? 0 : c.borderWidth, borderColor: c.border }}>
-                {mine ? <T color={c.onPrimary} style={WRAP}>{item.text}</T> : <Reply text={item.text} color={c.text} />}
+                {reply ? <Reply blocks={reply.blocks} fresh={item.id === fresh} /> : <T color={c.onPrimary} style={WRAP}>{item.text}</T>}
                 {proposal && (
                   <>
                     {proposal.steps.map((s, i) => (
@@ -234,6 +210,20 @@ export default function AIScreen() {
                     </Row>
                   </>
                 )}
+              </View>
+            );
+            // Pertanyaan lanjutan hanya di jawaban terakhir, supaya obrolan lama tetap rapi.
+            if (!reply?.asks.length || index > 0 || typing || proposal) return bubble;
+            return (
+              <View style={{ gap: 8 }}>
+                {bubble}
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                  {reply.asks.map((q) => (
+                    <Press key={q} disabled={offline} onPress={() => send(q)} style={{ maxWidth: '100%', paddingVertical: 9, paddingHorizontal: 14, borderRadius: c.control, borderWidth: 1, borderColor: c.border, backgroundColor: c.card, opacity: offline ? 0.5 : 1 }}>
+                      <T size={13} style={WRAP}>{q}</T>
+                    </Press>
+                  ))}
+                </View>
               </View>
             );
           }}

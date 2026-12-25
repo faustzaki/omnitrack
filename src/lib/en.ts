@@ -440,6 +440,7 @@ export const EN: Record<string, string> = {
   '{0} tadi sudah dibatalkan.': '{0} undone.',
   'Tersimpan:\n{0}': 'Saved:\n{0}',
   'Belum tersimpan: {0}.': 'Not saved: {0}.',
+  'Lagi mikir…': 'Thinking…',
   'OmniAI sedang menyiapkan jawaban': 'OmniAI is preparing an answer',
   'Cek dulu perubahan ini sebelum disimpan.': 'Check these changes before saving.',
   'AI belum menemukan jawabannya. Coba pertanyaan yang lebih spesifik.': 'The AI could not find an answer. Try a more specific question.',
