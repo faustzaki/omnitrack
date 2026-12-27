@@ -27,7 +27,7 @@ export function ProposalCard({ actions, steps, onSave, onCancel }: { actions: Ai
           <View key={i} style={{ paddingTop: 8, borderTopWidth: 1, borderColor: c.border, gap: 6 }}>
             <View style={{ flexDirection: 'row', gap: 10 }}>
               {many && (
-                <Press accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={s.title} hitSlop={10} onPress={() => flip(i)} style={{ width: 22, height: 22, marginTop: 1, borderRadius: 7, borderWidth: 1.5, borderColor: on ? c.primary : c.muted, backgroundColor: on ? c.primary : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+                <Press accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={s.title} hitSlop={10} onPress={() => flip(i)} style={{ width: 22, height: 22, marginTop: 1, borderRadius: Math.min(c.radius, 7), borderWidth: 1.5, borderColor: on ? c.primary : c.muted, backgroundColor: on ? c.primary : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
                   {on && <Check size={14} color={c.onPrimary} />}
                 </Press>
               )}

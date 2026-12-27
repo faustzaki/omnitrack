@@ -34,7 +34,7 @@ export default function BudgetScreen() {
           const used = spent[b.category] ?? 0;
           const ratio = used / b.amount;
           return (
-            <Pressable key={b.id} onPress={() => setEditing({ category: b.category, amount: b.amount })} style={{ gap: 6, padding: 8, borderRadius: 10, backgroundColor: focus === b.id ? `${c.primary}26` : 'transparent' }}>
+            <Pressable key={b.id} onPress={() => setEditing({ category: b.category, amount: b.amount })} style={{ gap: 6, padding: 8, borderRadius: Math.min(c.radius, 10), backgroundColor: focus === b.id ? `${c.primary}26` : 'transparent' }}>
               <Row style={{ justifyContent: 'space-between' }}>
                 <T bold>{trName(b.category)}</T>
                 <T size={12} muted>{rupiah(used)} / {rupiah(b.amount)}</T>

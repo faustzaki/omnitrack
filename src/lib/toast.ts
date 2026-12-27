@@ -1,12 +1,13 @@
 import { create } from 'zustand';
 
-export type ToastData = { id: number; kind: 'success' | 'error' | 'info'; message: string; undo?: () => Promise<unknown> | unknown; flash?: 'saved' | 'deleted' };
+/** `at`: waktu muncul, supaya toast yang berpindah ke pop up melanjutkan hitungannya. */
+export type ToastData = { id: number; at: number; kind: 'success' | 'error' | 'info'; message: string; undo?: () => Promise<unknown> | unknown; flash?: 'saved' | 'deleted' };
 
 /** `sheets`: jumlah pop up terbuka. `version`: naik saat data berubah lewat Urungkan. */
 export const useToast = create<{ current: ToastData | null; sheets: number; version: number }>(() => ({ current: null, sheets: 0, version: 0 }));
 
 let seq = 0;
-const show = (kind: ToastData['kind'], message: string, undo?: ToastData['undo'], flash?: ToastData['flash']) => useToast.setState({ current: { id: ++seq, kind, message, undo, flash } });
+const show = (kind: ToastData['kind'], message: string, undo?: ToastData['undo'], flash?: ToastData['flash']) => useToast.setState({ current: { id: ++seq, at: Date.now(), kind, message, undo, flash } });
 
 export const toast = {
   success: (message: string) => show('success', message),

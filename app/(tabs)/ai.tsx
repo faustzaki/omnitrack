@@ -162,7 +162,7 @@ export default function AIScreen() {
     <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top + (desktop ? 24 : 12) }}>
       <Backdrop theme={c} />
       <View style={{ flex: 1, width: '100%', maxWidth: 760, alignSelf: 'center' }}>
-      <Row style={{ paddingHorizontal: 16, paddingBottom: 12 }}>
+      <Row style={{ paddingHorizontal: 16, paddingBottom: 12, backgroundColor: c.print ? c.bg : undefined }}>
         <Logo ai size={36} />
         <View style={{ flex: 1 }} />
         <Press accessibilityLabel={tr('Ganti sesi obrolan')} hitSlop={10} onPress={openSessions}>
@@ -177,9 +177,11 @@ export default function AIScreen() {
 
       {messages.length === 0 && !typing ? (
         <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: 24, gap: 10 }}>
+          <Reveal style={{ gap: 10 }}>
           <Logo ai size={84} />
           <T size={28} title>{tr('Mau tanya atau catat apa?')}</T>
           <T muted style={{ marginBottom: 6 }}>{tr('OmniAI bisa membaca datamu dan mengusulkan perubahan. Tidak ada yang tersimpan sebelum kamu setuju.')}</T>
+          </Reveal>
           {PROMPTS.map((p) => tr(p)).map((p, i) => <Reveal key={p} index={i + 1}><Button label={p} variant="outline" disabled={offline} onPress={() => send(p)} /></Reveal>)}
         </ScrollView>
       ) : (
@@ -188,7 +190,7 @@ export default function AIScreen() {
           data={messages}
           keyExtractor={(m) => m.id}
           contentContainerStyle={{ padding: 16, gap: 10 }}
-          ListHeaderComponent={typing ? <AiLoader /> : null}
+          ListHeaderComponent={typing ? <View style={{ alignSelf: 'flex-start', backgroundColor: c.print ? c.bg : undefined }}><AiLoader /></View> : null}
           renderItem={({ item, index }) => {
             const mine = item.sender === 'user';
             const proposal = item.is_preview ? parseProposal(item.preview_data) : null;

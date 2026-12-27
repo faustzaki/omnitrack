@@ -1,8 +1,8 @@
 import { useColorScheme } from 'react-native';
 import { useSettingsStore } from '../stores/settingsStore';
 
-export type ThemeId = 'bifrost' | 'klasik' | 'bukukas' | 'pasar' | 'samudra' | 'polos';
-export type BackdropKind = 'none' | 'aura' | 'ruled' | 'dots' | 'glow';
+export type ThemeId = 'bifrost' | 'tinta' | 'klasik' | 'bukukas' | 'pasar' | 'samudra' | 'polos';
+export type BackdropKind = 'none' | 'aura' | 'ruled' | 'dots' | 'glow' | 'serpent';
 
 export type Theme = {
   id: ThemeId;
@@ -35,6 +35,8 @@ export type Theme = {
   font: { body: string; medium: string; semibold: string; bold: string; display: string; /** Judul halaman dan pop up. */ title: string };
   /** Semua bidang satu warna, termasuk logo dan judul. */
   flat?: boolean;
+  /** Gaya cetak satu tinta: sudut siku, judul aneka huruf, dither, dan isian yang naik dari bawah. */
+  print?: boolean;
 };
 
 const inter = { body: 'Inter', medium: 'Inter_Medium', semibold: 'Inter_SemiBold', bold: 'Inter_Bold', display: 'Inter_Bold', title: 'Newsreader' };
@@ -66,6 +68,34 @@ const bifrost: Theme = {
   borderWidth: 1,
   backdrop: 'aura',
   font: schibsted,
+};
+
+const tinta: Theme = {
+  id: 'tinta',
+  name: 'Tinta',
+  desc: 'Satu tinta hitam di kertas, dengan ular piksel',
+  dark: false,
+  bg: '#ECECEA',
+  card: '#ECECEA',
+  field: '#ECECEA',
+  border: '#0C0C0C',
+  text: '#0C0C0C',
+  muted: '#55554F',
+  primary: '#0C0C0C',
+  onPrimary: '#ECECEA',
+  accent: '#0C0C0C',
+  green: '#0C0C0C',
+  // Merah hanya untuk peringatan dan hapus; nominal tetap hitam (lihat Amount).
+  red: '#B3261E',
+  amber: '#7A4A00',
+  hero: ['#0C0C0C', '#0C0C0C'],
+  onHero: '#ECECEA',
+  radius: 0,
+  control: 0,
+  borderWidth: 2,
+  backdrop: 'serpent',
+  font: { body: 'Tight', medium: 'Tight_Medium', semibold: 'Tight_SemiBold', bold: 'Tight_SemiBold', display: 'Tight_Medium', title: 'Bodoni' },
+  print: true,
 };
 
 const polos: Theme = {
@@ -211,10 +241,12 @@ const samudra: Theme = {
 };
 
 /** Urutan tampil di Pengaturan. */
-export const THEME_IDS: ThemeId[] = ['bifrost', 'klasik', 'bukukas', 'pasar', 'samudra', 'polos'];
+export const THEME_IDS: ThemeId[] = ['bifrost', 'tinta', 'klasik', 'bukukas', 'pasar', 'samudra', 'polos'];
 
 export function getTheme(id: ThemeId, dark: boolean): Theme {
   switch (id) {
+    case 'tinta':
+      return tinta;
     case 'klasik':
       return dark ? klasikDark : klasikLight;
     case 'bukukas':
@@ -229,6 +261,9 @@ export function getTheme(id: ThemeId, dark: boolean): Theme {
       return bifrost;
   }
 }
+
+/** Radius untuk bentuk bulat yang ukurannya tetap; siku di gaya cetak. */
+export const round = (c: Theme, radius: number) => (c.print ? 0 : radius);
 
 /** Mode terang/gelap hanya berlaku untuk tema Klasik; tema lain punya warnanya sendiri. */
 export function usePrefersDark() {

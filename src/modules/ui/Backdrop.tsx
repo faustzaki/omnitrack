@@ -1,12 +1,18 @@
 import React, { memo, useId } from 'react';
-import { Image, StyleSheet, View } from 'react-native';
+import { Animated, Easing, Image, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Defs, Path, Pattern, Rect } from 'react-native-svg';
-import type { Theme } from '../../constants/theme';
+import { useTheme, type Theme } from '../../constants/theme';
+import { GLIDE, useEnter } from './motion';
 
 const GRAIN = require('../../../assets/grain.png');
 // Gradien yang sudah jadi gambar; dibuat oleh scripts/render-backdrop.js.
 const AURA = require('../../../assets/aura.png');
 const GLOW = require('../../../assets/glow.png');
+
+// Gambar tema Tinta; dibuat oleh scripts/render-tinta.js.
+const SERPENT = require('../../../assets/tinta-serpent.png');
+const CRAWL = require('../../../assets/tinta-crawl.png');
+const DITHER = require('../../../assets/tinta-dither.png');
 
 /** Titik halftone yang mengecil menjauhi pojok kanan atas; satu path supaya ringan. */
 function halftone(size: number, step: number) {
@@ -71,8 +77,54 @@ function Dots({ c }: { c: Theme }) {
 
 const Light = ({ source }: { source: number }) => <Image source={source} resizeMode="stretch" fadeDuration={0} style={[StyleSheet.absoluteFill, { width: '100%', height: '100%' }]} />;
 
-/** Latar layar sesuai tema. Sengaja diam: latar yang terus bergerak memaksa HP menggambar tanpa henti. */
-export const Backdrop = memo(function Backdrop({ theme: c }: { theme: Theme }) {
+/** Papan catur satu tinta. */
+export const Dither = memo(function Dither() {
+  return <Image source={DITHER} resizeMode="repeat" fadeDuration={0} style={[StyleSheet.absoluteFill, { width: '100%', height: '100%' }]} />;
+});
+
+/** Layar gelap di belakang pop up; pembungkusnya yang mengatur opacity. */
+export function Scrim({ opacity }: { opacity: number }) {
+  const c = useTheme();
+  return c.print ? <Dither /> : <View style={[StyleSheet.absoluteFill, { backgroundColor: `rgba(0,0,0,${opacity})` }]} />;
+}
+
+const SNAKE = { width: 390, height: 750 };
+
+/** Ular turun dari atas layar sekali, lalu ikut bergeser pelan saat layar digulir. */
+function Serpent({ scroll }: { scroll?: Animated.Value }) {
+  const enter = useEnter(1400, 0, GLIDE);
+  const drop = enter.interpolate({ inputRange: [0, 1], outputRange: [-SNAKE.height, 0] });
+  const drift = scroll?.interpolate({ inputRange: [0, 1], outputRange: [0, -0.35], extrapolateLeft: 'clamp' });
+  return (
+    <Animated.View style={{ position: 'absolute', top: 0, right: 0, ...SNAKE, transform: [{ translateY: drift ? Animated.add(drop, drift) : drop }] }}>
+      <Image source={SERPENT} fadeDuration={0} style={SNAKE} />
+    </Animated.View>
+  );
+}
+
+const FRAMES = 16;
+const FRAME = { width: 300, height: 88 };
+// Pindah gambar seketika di tiap langkah, tanpa posisi di antaranya.
+const STEPS = Array.from({ length: FRAMES - 1 }, (_, i) => (i + 1) / FRAMES);
+const CRAWL_Y = {
+  inputRange: [0, ...STEPS.flatMap((s) => [s - 0.0001, s]), 1],
+  outputRange: [0, ...STEPS.flatMap((_, i) => [-i * FRAME.height, -(i + 1) * FRAME.height]), -(FRAMES - 1) * FRAME.height],
+};
+
+/** Ular merayap masuk dari kiri lalu membuka mulut; berhenti di gambar terakhir. */
+export const Crawl = memo(function Crawl() {
+  const value = useEnter(1500, 250, Easing.linear);
+  return (
+    <View style={{ ...FRAME, overflow: 'hidden', pointerEvents: 'none' }}>
+      <Animated.View style={{ transform: [{ translateY: value.interpolate(CRAWL_Y) }] }}>
+        <Image source={CRAWL} fadeDuration={0} style={{ width: FRAME.width, height: FRAME.height * FRAMES }} />
+      </Animated.View>
+    </View>
+  );
+});
+
+/** Latar layar sesuai tema. Tidak bergerak sendiri: latar yang terus bergerak memaksa HP menggambar tanpa henti. */
+export const Backdrop = memo(function Backdrop({ theme: c, scroll }: { theme: Theme; scroll?: Animated.Value }) {
   if (c.backdrop === 'none') return null;
   return (
     <View style={[StyleSheet.absoluteFill, { overflow: 'hidden', pointerEvents: 'none' }]}>
@@ -81,6 +133,7 @@ export const Backdrop = memo(function Backdrop({ theme: c }: { theme: Theme }) {
       {c.backdrop === 'glow' && <Light source={GLOW} />}
       {c.backdrop === 'ruled' && <Ruled c={c} />}
       {c.backdrop === 'dots' && <Dots c={c} />}
+      {c.backdrop === 'serpent' && <Serpent scroll={scroll} />}
     </View>
   );
 });

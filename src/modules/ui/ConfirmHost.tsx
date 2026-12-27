@@ -5,9 +5,11 @@ import { Info, TriangleAlert } from './icons';
 import { useTheme } from '../../constants/theme';
 import { useConfirm } from '../../lib/confirm';
 import { useToast } from '../../lib/toast';
+import { Scrim } from './Backdrop';
 import { Press, useMotion } from './motion';
 import { tr } from '../../lib/i18n';
 
+const FADE = { from: { opacity: 0 }, to: { opacity: 1 } };
 const POP = { from: { opacity: 0, transform: [{ scale: 0.9 }] }, to: { opacity: 1, transform: [{ scale: 1 }] } };
 
 /** Seperti ToastHost: dipasang di akar dan di dalam pop up lain. */
@@ -27,7 +29,10 @@ export function ConfirmHost({ inSheet }: { inSheet?: boolean }) {
 
   const body = (
     <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center', padding: 24, zIndex: 90 }]}>
-      <Pressable accessibilityLabel={tr('Batal')} onPress={close} style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.55)' }]} />
+      <Animated.View style={[StyleSheet.absoluteFill, motion && inSheet && { animationName: FADE, animationDuration: 200 }]}>
+        <Scrim opacity={0.55} />
+        <Pressable accessibilityLabel={tr('Batal')} onPress={close} style={StyleSheet.absoluteFill} />
+      </Animated.View>
       <Animated.View accessibilityViewIsModal style={[{ width: '100%', maxWidth: 340, padding: 20, gap: 12, alignItems: 'center', backgroundColor: c.card, borderWidth: c.borderWidth, borderColor: c.border, borderRadius: c.radius, boxShadow: c.shadow }, motion && { animationName: POP, animationDuration: 220, animationTimingFunction: 'ease-out' }]}>
         {ask.danger ? <TriangleAlert size={32} color={c.red} /> : <Info size={32} color={c.primary} />}
         <Text style={{ fontFamily: c.font.title, fontSize: 21, color: c.text, textAlign: 'center' }}>{ask.title}</Text>

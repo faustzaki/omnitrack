@@ -2,7 +2,7 @@ import React from 'react';
 import { Animated, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { IconType } from '../ui/icons';
-import { useTheme } from '../../constants/theme';
+import { round, useTheme } from '../../constants/theme';
 import { Press, useGlide } from '../ui/motion';
 
 export type NavEntry = { label: string; icon: IconType; active?: boolean; main?: boolean; onPress: () => void };
@@ -19,17 +19,17 @@ export function NavBar({ items }: { items: NavEntry[] }) {
 
   return (
     <View style={{ position: 'absolute', left: 0, right: 0, bottom: Math.max(insets.bottom, 14), alignItems: 'center', pointerEvents: 'box-none' }}>
-      <View style={{ padding: 7, backgroundColor: c.card, borderWidth: c.borderWidth, borderColor: c.border, borderRadius: 40, boxShadow: c.shadow ?? '0px 10px 30px rgba(0,0,0,0.3)' }}>
+      <View style={{ padding: 7, backgroundColor: c.card, borderWidth: c.borderWidth, borderColor: c.border, borderRadius: round(c, 40), boxShadow: c.print ? undefined : c.shadow ?? '0px 10px 30px rgba(0,0,0,0.3)' }}>
         <View style={{ flexDirection: 'row' }}>
-          <Animated.View style={[{ position: 'absolute', top: 1, left: (SLOT - DOT) / 2, width: DOT, height: DOT, borderRadius: DOT / 2, backgroundColor: c.text, opacity: active < 0 ? 0 : 1, transform: [{ translateX: x }] }]} />
+          <Animated.View style={[{ position: 'absolute', top: 1, left: (SLOT - DOT) / 2, width: DOT, height: DOT, borderRadius: round(c, DOT / 2), backgroundColor: c.text, opacity: active < 0 ? 0 : 1, transform: [{ translateX: x }] }]} />
           {items.map(({ label, icon: Icon, active: on, main, onPress }) => (
             <Press key={label} accessibilityLabel={label} accessibilityState={{ selected: !!on }} onPress={onPress} style={{ width: SLOT, height: 48, alignItems: 'center', justifyContent: 'center' }}>
               {main ? (
-                <View style={{ width: DOT, height: DOT, borderRadius: DOT / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: c.primary, borderWidth: c.shadow ? c.borderWidth : 0, borderColor: c.border }}>
+                <View style={{ width: DOT, height: DOT, borderRadius: round(c, DOT / 2), alignItems: 'center', justifyContent: 'center', backgroundColor: c.primary, borderWidth: c.shadow ? c.borderWidth : 0, borderColor: c.border }}>
                   <Icon size={24} color={c.onPrimary} strokeWidth={2.2} />
                 </View>
               ) : (
-                <Icon size={22} color={on ? c.card : c.muted} />
+                <Icon size={22} color={on ? c.card : c.print ? c.text : c.muted} />
               )}
             </Press>
           ))}

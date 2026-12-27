@@ -1,21 +1,24 @@
-import React, { useEffect, useState } from 'react';
-import { FlatList, type FlatListProps, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, TextInputProps, View, ViewStyle, StyleProp } from 'react-native';
+import React, { useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Animated, Easing, type FlatListProps, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, TextInputProps, useWindowDimensions, View, ViewStyle, StyleProp } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useRouter } from 'expo-router';
+import { NavigationContext } from '@react-navigation/native';
 import { ChevronLeft, Inbox, TradeDown, TradeUp } from './icons';
 import { useTheme } from '../../constants/theme';
 import { groupDigits, localDate, parseDate, rupiah, toNumber } from '../../lib/format';
 import { useCompact, useLayout } from '../../lib/layout';
-import { Backdrop, Grain, Halftone } from './Backdrop';
-import { Grow, Press, Reveal } from './motion';
+import { Backdrop, Crawl, Grain, Halftone, Scrim } from './Backdrop';
+import { Fill, GLIDE, Grow, Press, Reveal, useGlide, useMotion, useNativeDriver } from './motion';
+import { Lettering } from './Lettering';
 import { ToastHost } from './ToastHost';
 import { ConfirmHost } from './ConfirmHost';
 import { Logo } from './Logo';
 import { useToast } from '../../lib/toast';
 import { tr, trName } from '../../lib/i18n';
 
+export { Dither } from './Backdrop';
 export { Grow, Press, Reveal } from './motion';
 
 export const NAV_SPACE = 110;
@@ -42,6 +45,9 @@ export function Screen({ title, back, right, logo, wide, maxWidth = 640, list, c
   const { desktop, columns } = useLayout();
   const compact = useCompact();
   const sidebar = desktop && !compact;
+  // Posisi gulir hanya dibaca oleh latar tema Tinta.
+  const scroll = useRef(new Animated.Value(0)).current;
+  const track = c.backdrop === 'serpent' ? { scrollEventThrottle: 16, onScroll: Animated.event([{ nativeEvent: { contentOffset: { y: scroll } } }], { useNativeDriver }) } : {};
   const content: ViewStyle = { padding: desktop ? 32 : 16, paddingTop: insets.top + (desktop ? 24 : 12), paddingBottom: (sidebar ? 32 : NAV_SPACE) + insets.bottom, width: '100%', maxWidth: wide && columns ? 1100 : maxWidth, alignSelf: 'center' };
   const body = (
     <>
@@ -57,18 +63,18 @@ export function Screen({ title, back, right, logo, wide, maxWidth = 640, list, c
         ) : (
           <Title>{title}</Title>
         )}
-        {right}
+        {c.print && right ? <View style={{ backgroundColor: c.bg, padding: 6, marginRight: -6 }}>{right}</View> : right}
       </View>
       {stagger(children)}
     </>
   );
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: c.bg }}>
-      <Backdrop theme={c} />
+      <Backdrop theme={c} scroll={scroll} />
       {list ? (
-        <FlatList {...list} keyboardShouldPersistTaps="handled" initialNumToRender={12} windowSize={7} ListHeaderComponent={<View style={{ gap: 12, paddingBottom: 12 }}>{body}</View>} contentContainerStyle={content} />
+        <Animated.FlatList {...list} {...track} keyboardShouldPersistTaps="handled" initialNumToRender={12} windowSize={7} ListHeaderComponent={<View style={{ gap: 12, paddingBottom: 12 }}>{body}</View>} contentContainerStyle={content} />
       ) : (
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ ...content, gap: 12 }}>{body}</ScrollView>
+        <Animated.ScrollView {...track} keyboardShouldPersistTaps="handled" contentContainerStyle={{ ...content, gap: 12 }}>{body}</Animated.ScrollView>
       )}
     </KeyboardAvoidingView>
   );
@@ -117,7 +123,8 @@ export function Hero({ children }: { children: React.ReactNode }) {
         )}
         {ledger && <View style={{ position: 'absolute', top: 0, bottom: 0, left: 16, width: 1, backgroundColor: c.accent }} />}
       </View>
-      <View style={{ padding: 20, paddingLeft: ledger ? 32 : 20, gap: 12 }}>{children}</View>
+      {c.print && <Crawl />}
+      <View style={{ padding: 20, paddingTop: c.print ? 4 : 20, paddingLeft: ledger ? 32 : 20, gap: 12 }}>{children}</View>
     </View>
   );
 }
@@ -139,6 +146,7 @@ const INK_TO = [245, 239, 220];
 export function Title({ children }: { children: string }) {
   const c = useTheme();
   const ink = c.dark && !c.flat;
+  if (c.print) return <View style={{ flex: 1, minWidth: 0, alignItems: 'flex-start' }}><View style={{ backgroundColor: c.bg, paddingRight: 8 }}><Lettering size={38} header>{children}</Lettering></View></View>;
   const web = ink && Platform.OS === 'web';
   const style = { flexShrink: 1, color: c.text, fontSize: 30, letterSpacing: -0.5, fontFamily: c.font.title };
   const clip = { color: 'transparent', backgroundImage: `linear-gradient(20deg, rgb(${INK_FROM}) 12%, rgb(${INK_TO}) 58%)`, backgroundClip: 'text', WebkitBackgroundClip: 'text' } as object;
@@ -159,7 +167,7 @@ export function Title({ children }: { children: string }) {
 /** Nominal berwarna: hijau dengan grafik naik, merah dengan grafik turun. */
 export function Amount({ value, up, sign, size = 14 }: { value: number; up: boolean; sign?: boolean; size?: number }) {
   const c = useTheme();
-  const color = up ? c.green : c.red;
+  const color = c.print ? c.text : up ? c.green : c.red;
   const Icon = up ? TradeUp : TradeDown;
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
@@ -175,16 +183,23 @@ export function Row({ children, style }: { children: React.ReactNode; style?: St
 
 export function Button({ label, onPress, variant = 'primary', icon, disabled, style }: { label: string; onPress: () => void; variant?: 'primary' | 'outline' | 'danger'; icon?: React.ReactNode; disabled?: boolean; style?: StyleProp<ViewStyle> }) {
   const c = useTheme();
+  const [held, setHeld] = useState(false);
   const bg = variant === 'primary' ? c.primary : c.card;
-  const fg = variant === 'primary' ? c.onPrimary : variant === 'danger' ? c.red : c.text;
+  const ink = variant === 'primary' ? c.onPrimary : variant === 'danger' ? c.red : c.text;
+  // Gaya cetak: selama ditekan, warnanya terbalik dari bawah ke atas.
+  const flipped = !!c.print && held;
+  const fg = flipped ? bg : ink;
   return (
     <Press
       disabled={disabled}
       onPress={onPress}
-      style={[{ flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', minHeight: 46, paddingHorizontal: 14, borderRadius: c.control, backgroundColor: bg, boxShadow: c.shadow, borderWidth: variant === 'primary' && !c.shadow ? 0 : c.borderWidth, borderColor: variant === 'danger' ? c.red : c.border, opacity: disabled ? 0.5 : 1 }, style]}
+      onPressIn={() => setHeld(true)}
+      onPressOut={() => setHeld(false)}
+      style={[{ flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', minHeight: 46, paddingHorizontal: 14, borderRadius: c.control, backgroundColor: bg, boxShadow: c.shadow, borderWidth: variant === 'primary' && !c.shadow && !c.print ? 0 : c.borderWidth, borderColor: variant === 'danger' ? c.red : c.border, opacity: disabled ? 0.5 : 1 }, style]}
     >
-      {icon}
-      <Text style={{ color: fg, fontFamily: c.font.semibold, fontSize: 14 }}>{label}</Text>
+      {c.print && <Fill on={flipped} color={ink} />}
+      {flipped && React.isValidElement<{ color?: string }>(icon) ? React.cloneElement(icon, { color: fg }) : icon}
+      <Text style={{ color: fg, fontFamily: c.print ? c.font.medium : c.font.semibold, fontSize: 14, textTransform: c.print ? 'uppercase' : 'none' }}>{label}</Text>
     </Press>
   );
 }
@@ -214,9 +229,10 @@ export function Chips<V extends string>({ options, value, onChange }: { options:
       {options.map((o) => {
         const on = o.value === value;
         return (
-          <Press key={o.value} accessibilityState={{ selected: on }} onPress={() => onChange(o.value)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: o.icon ? 8 : 14, paddingRight: 14, paddingVertical: o.icon ? 6 : 8, borderRadius: c.control, borderWidth: c.borderWidth, borderColor: on && !c.shadow ? c.primary : c.border, backgroundColor: on ? c.primary : c.card }}>
+          <Press key={o.value} accessibilityState={{ selected: on }} onPress={() => onChange(o.value)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: o.icon ? 8 : 14, paddingRight: 14, paddingVertical: o.icon ? 6 : 8, borderRadius: c.control, borderWidth: c.borderWidth, borderColor: on && !c.shadow ? c.primary : c.border, backgroundColor: on && !c.print ? c.primary : c.card }}>
+            {c.print && <Fill on={on} color={c.primary} />}
             {o.icon}
-            <Text style={{ color: on ? c.onPrimary : c.muted, fontFamily: c.font.medium, fontSize: 13 }}>{o.label}</Text>
+            <Text style={{ textTransform: c.print ? 'uppercase' : 'none', color: on ? c.onPrimary : c.print ? c.text : c.muted, fontFamily: c.font.medium, fontSize: 13 }}>{o.label}</Text>
           </Press>
         );
       })}
@@ -251,35 +267,114 @@ export function DateField({ label, value, onChange }: { label: string; value: st
   );
 }
 
+const noSubscribe = () => () => {};
+
+/** Seperti useIsFocused, tetapi juga bisa dipakai di luar navigator (Dock); di sana selalu true. */
+function useScreenFocused() {
+  const nav = useContext(NavigationContext);
+  return useSyncExternalStore(
+    nav
+      ? (notify) => {
+          const off = [nav.addListener('focus', notify), nav.addListener('blur', notify)];
+          return () => off.forEach((stop) => stop());
+        }
+      : noSubscribe,
+    () => nav?.isFocused() ?? true,
+    () => true,
+  );
+}
+
+/** HP: lembar dari bawah. Desktop: dialog di tengah. */
 export function Sheet({ visible, title, onClose, children }: { visible: boolean; title: string; onClose: () => void; children: React.ReactNode }) {
-  const c = useTheme();
-  const insets = useSafeAreaInsets();
-  const { desktop } = useLayout();
+  const [mounted, setMounted] = useState(visible);
+  const focused = useScreenFocused();
+  if (visible && !mounted) setMounted(true);
+  // Layar yang ditinggalkan dibekukan, jadi animasi tutupnya tidak akan pernah selesai.
+  if (!visible && mounted && !focused) setMounted(false);
+
   useEffect(() => {
     if (!visible) return;
     useToast.setState((s) => ({ sheets: s.sheets + 1 }));
     return () => useToast.setState((s) => ({ sheets: s.sheets - 1 }));
   }, [visible]);
-  // HP: lembar dari bawah. Desktop: dialog di tengah.
+
+  if (!mounted) return null;
+  return <SheetBody visible={visible} title={title} onClose={onClose} onClosed={() => setMounted(false)}>{children}</SheetBody>;
+}
+
+function SheetBody({ visible, title, onClose, onClosed, children }: { visible: boolean; title: string; onClose: () => void; onClosed: () => void; children: React.ReactNode }) {
+  const c = useTheme();
+  const insets = useSafeAreaInsets();
+  const { desktop } = useLayout();
+  const { height: screen } = useWindowDimensions();
+  const motion = useMotion();
+  const progress = useRef(new Animated.Value(0)).current;
+  const [shown, setShown] = useState(false);
+  const [height, setHeight] = useState(0);
+  const closed = useRef(onClosed);
+  closed.current = onClosed;
+
+  // Isi terakhir ditahan selama lembar menutup, karena pemanggil biasanya sudah mengosongkannya.
+  const last = useRef({ title, children });
+  if (visible) last.current = { title, children };
+
+  // Layar gelap memudar di tempat dan hanya lembarnya yang meluncur. Animasi bawaan Modal
+  // menggeser keduanya sekaligus, jadi gelapnya terlihat naik sebagai kotak.
+  // Gerak dimulai setelah Modal tampil supaya awalnya tidak terpotong.
+  useEffect(() => {
+    if (visible && !shown) return;
+    const run = Animated.timing(progress, {
+      toValue: visible ? 1 : 0,
+      duration: !motion ? 0 : visible ? (c.print ? 500 : 340) : 220,
+      easing: visible ? GLIDE : Easing.in(Easing.quad),
+      useNativeDriver,
+    });
+    run.start(({ finished }) => finished && !visible && closed.current());
+    return () => run.stop();
+  }, [visible, shown, motion, progress, c.print]);
+
+  const travel = desktop ? 28 : height || screen;
   return (
-    <Modal visible={visible} transparent animationType={desktop ? 'fade' : 'slide'} onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, justifyContent: desktop ? 'center' : 'flex-end' }}>
-        <Pressable accessibilityLabel={tr('Tutup')} onPress={onClose} style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.45)' }]} />
-        <View style={[{ maxHeight: '85%', backgroundColor: c.card, borderColor: c.border, borderWidth: c.borderWidth, borderTopLeftRadius: c.radius, borderTopRightRadius: c.radius }, desktop && { width: 480, alignSelf: 'center', borderRadius: c.radius }]}>
+    <Modal visible transparent animationType="none" onShow={() => setShown(true)} onRequestClose={onClose}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, justifyContent: desktop ? 'center' : 'flex-end', pointerEvents: visible ? 'auto' : 'none' }}>
+        <Animated.View style={[StyleSheet.absoluteFill, { opacity: progress }]}>
+          <Scrim opacity={0.45} />
+          <Pressable accessibilityLabel={tr('Tutup')} onPress={onClose} style={StyleSheet.absoluteFill} />
+        </Animated.View>
+        <Animated.View
+          onLayout={(e) => setHeight(e.nativeEvent.layout.height)}
+          style={[
+            { maxHeight: '85%', backgroundColor: c.card, borderColor: c.border, borderWidth: c.borderWidth, borderTopLeftRadius: c.radius, borderTopRightRadius: c.radius },
+            desktop && { width: 480, alignSelf: 'center', borderRadius: c.radius },
+            { opacity: desktop ? progress : 1, transform: [{ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [travel, 0] }) }] },
+          ]}
+        >
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingBottom: insets.bottom + 20, gap: 12 }}>
-            <T size={24} title>{title}</T>
-            {children}
+            {c.print ? <Lettering size={32}>{last.current.title}</Lettering> : <T size={24} title>{last.current.title}</T>}
+            {c.print ? stagger(last.current.children, 1) : last.current.children}
           </ScrollView>
-        </View>
+        </Animated.View>
       </KeyboardAvoidingView>
-      <ConfirmHost inSheet />
-      <ToastHost inSheet />
+      {visible && <ConfirmHost inSheet />}
+      {visible && <ToastHost inSheet />}
     </Modal>
+  );
+}
+
+function SquareToggle({ value, onChange, label }: { value: boolean; onChange: (v: boolean) => void; label: string }) {
+  const c = useTheme();
+  const x = useGlide(value ? 22 : 0, 260);
+  return (
+    <Pressable accessibilityRole="switch" accessibilityLabel={label} accessibilityState={{ checked: value }} aria-checked={value} hitSlop={10} onPress={() => onChange(!value)} style={{ width: 50, height: 28, padding: 4, borderWidth: 2, borderColor: c.border, backgroundColor: c.card }}>
+      <Fill on={value} color={c.primary} />
+      <Animated.View style={{ width: 16, height: 16, backgroundColor: value ? c.onPrimary : c.primary, transform: [{ translateX: x }] }} />
+    </Pressable>
   );
 }
 
 export function Toggle({ value, onChange, label }: { value: boolean; onChange: (v: boolean) => void; label: string }) {
   const c = useTheme();
+  if (c.print) return <SquareToggle value={value} onChange={onChange} label={label} />;
   // Prop khusus web supaya warna tombolnya ikut tema.
   const web = Platform.OS === 'web' ? { activeThumbColor: c.id === 'bifrost' || c.id === 'polos' ? '#FFFFFF' : c.onPrimary } : {};
   // Tema lime (Bifrost, Polos) menyala lavender; tema lain memakai warna utamanya.
@@ -291,6 +386,14 @@ export function Toggle({ value, onChange, label }: { value: boolean; onChange: (
 
 export function Progress({ ratio, color, track }: { ratio: number; color?: string; track?: string }) {
   const c = useTheme();
+  if (c.print) {
+    const ink = color ?? c.primary;
+    return (
+      <View style={{ height: 12, borderWidth: 2, borderColor: ink, overflow: 'hidden' }}>
+        <Grow axis="x" style={{ width: `${Math.min(1, Math.max(0, ratio)) * 100}%`, height: 8, backgroundColor: ink }} />
+      </View>
+    );
+  }
   return (
     <View style={{ height: 8, borderRadius: 4, backgroundColor: track ?? (c.shadow ? '#E9DDB4' : c.border), overflow: 'hidden' }}>
       <Grow axis="x" style={{ width: `${Math.min(1, Math.max(0, ratio)) * 100}%`, height: 8, borderRadius: 4, backgroundColor: color ?? c.primary }} />

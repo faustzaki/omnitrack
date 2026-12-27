@@ -3,7 +3,7 @@ import { Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Check, CircleAlert, Info, Trash2 } from './icons';
-import { useTheme } from '../../constants/theme';
+import { round, useTheme } from '../../constants/theme';
 import { closeToast, dataChanged, toast, useToast, type ToastData } from '../../lib/toast';
 import { flushToSupabase } from '../../services/syncQueue';
 import { Press, useMotion } from './motion';
@@ -20,6 +20,7 @@ function ToastCard({ data }: { data: ToastData }) {
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const life = data.undo ? 7000 : 3500;
+  const [left] = useState(() => Math.max(300, life - (Date.now() - data.at)));
   const color = data.kind === 'error' ? c.red : data.kind === 'info' ? c.primary : c.green;
   const deleted = data.flash === 'deleted';
   const Icon = data.kind === 'error' ? CircleAlert : data.kind === 'info' ? Info : Check;
@@ -27,9 +28,9 @@ function ToastCard({ data }: { data: ToastData }) {
   // Selagi ditanya "yakin?", toast tidak boleh hilang sendiri.
   useEffect(() => {
     if (asking) return;
-    const timer = setTimeout(closeToast, life);
+    const timer = setTimeout(closeToast, left);
     return () => clearTimeout(timer);
-  }, [asking, life]);
+  }, [asking, left]);
 
   const undo = async () => {
     if (busy) return;
@@ -55,13 +56,13 @@ function ToastCard({ data }: { data: ToastData }) {
     <Animated.View
       accessibilityLiveRegion="polite"
       style={[
-        { width: '100%', maxWidth: 420, overflow: 'hidden', backgroundColor: c.card, borderWidth: c.borderWidth, borderColor: c.border, borderRadius: Math.min(c.radius, 20), boxShadow: c.shadow ?? '0px 10px 30px rgba(0,0,0,0.28)' },
+        { width: '100%', maxWidth: 420, overflow: 'hidden', backgroundColor: c.card, borderWidth: c.borderWidth, borderColor: c.border, borderRadius: Math.min(c.radius, 20), boxShadow: c.print ? undefined : c.shadow ?? '0px 10px 30px rgba(0,0,0,0.28)' },
         motion && { animationName: DROP, animationDuration: 320, animationTimingFunction: 'ease-out' },
       ]}
     >
       <View style={{ padding: 12, gap: 10 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-          <Animated.View style={[{ width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: color }, motion && { animationName: POP, animationDuration: 420, animationDelay: 120, animationFillMode: 'both' }]}>
+          <Animated.View style={[{ width: 28, height: 28, borderRadius: round(c, 14), alignItems: 'center', justifyContent: 'center', backgroundColor: color }, motion && { animationName: POP, animationDuration: 420, animationDelay: 120, animationFillMode: 'both' }]}>
             <Icon size={16} color={c.card} strokeWidth={2.4} />
           </Animated.View>
           <Text style={{ flex: 1, color: c.text, fontFamily: c.font.medium, fontSize: 13 }}>{asking ? tr('Yakin urungkan simpanan ini?') : data.message}</Text>
@@ -83,7 +84,7 @@ function ToastCard({ data }: { data: ToastData }) {
           </View>
         )}
       </View>
-      {motion && !asking && <Animated.View style={{ height: 3, backgroundColor: color, transformOrigin: 'left', animationName: DRAIN, animationDuration: life, animationTimingFunction: 'linear', animationFillMode: 'both' }} />}
+      {motion && !asking && <Animated.View style={{ height: 3, backgroundColor: color, transformOrigin: 'left', animationName: DRAIN, animationDuration: life, animationDelay: left - life, animationTimingFunction: 'linear', animationFillMode: 'both' }} />}
     </Animated.View>
   );
 }
@@ -92,10 +93,10 @@ const FLASH_MS = 1500;
 const FLASH = { '0%': { opacity: 0 }, '12%': { opacity: 1 }, '80%': { opacity: 1 }, '100%': { opacity: 0 } };
 
 /** Tampilan "Tersimpan" atau "Terhapus" di tengah layar; tidak menghalangi sentuhan. */
-function ResultFlash({ kind }: { kind: NonNullable<ToastData['flash']> }) {
+function ResultFlash({ kind, at }: { kind: NonNullable<ToastData['flash']>; at: number }) {
   const c = useTheme();
   const motion = useMotion();
-  const [visible, setVisible] = useState(true);
+  const [visible, setVisible] = useState(() => Date.now() - at < FLASH_MS / 2);
   useEffect(() => {
     const timer = setTimeout(() => setVisible(false), FLASH_MS);
     return () => clearTimeout(timer);
@@ -105,7 +106,7 @@ function ResultFlash({ kind }: { kind: NonNullable<ToastData['flash']> }) {
     <Animated.View style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center', pointerEvents: 'none', zIndex: 99, animationName: FLASH, animationDuration: FLASH_MS, animationFillMode: 'both' }}>
       <View style={{ alignItems: 'center', gap: 12, paddingVertical: 24, paddingHorizontal: 36, borderRadius: c.radius, backgroundColor: c.card, borderWidth: c.borderWidth, borderColor: c.border }}>
         {kind === 'saved' ? <AiAssemble /> : (
-          <Animated.View style={{ width: 72, height: 72, borderRadius: 36, alignItems: 'center', justifyContent: 'center', backgroundColor: `${c.red}22`, animationName: POP, animationDuration: 420, animationFillMode: 'both' }}>
+          <Animated.View style={{ width: 72, height: 72, borderRadius: round(c, 36), alignItems: 'center', justifyContent: 'center', backgroundColor: `${c.red}22`, animationName: POP, animationDuration: 420, animationFillMode: 'both' }}>
             <Trash2 size={34} color={c.red} />
           </Animated.View>
         )}
@@ -123,7 +124,7 @@ export function ToastHost({ inSheet }: { inSheet?: boolean }) {
   if (!current || (!inSheet && sheets > 0)) return null;
   return (
     <>
-    {current.flash && <ResultFlash key={`flash-${current.id}`} kind={current.flash} />}
+    {current.flash && <ResultFlash key={`flash-${current.id}`} kind={current.flash} at={current.at} />}
     <View style={{ position: 'absolute', top: insets.top + 12, left: 12, right: 12, alignItems: 'center', pointerEvents: 'box-none', zIndex: 100 }}>
       <ToastCard key={current.id} data={current} />
     </View>

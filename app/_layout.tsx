@@ -13,6 +13,14 @@ import { SpaceGrotesk_700Bold } from '@expo-google-fonts/space-grotesk/700Bold';
 import { Fraunces_600SemiBold } from '@expo-google-fonts/fraunces/600SemiBold';
 import { ArchivoBlack_400Regular } from '@expo-google-fonts/archivo-black/400Regular';
 import { Newsreader_500Medium } from '@expo-google-fonts/newsreader/500Medium';
+import { InterTight_400Regular } from '@expo-google-fonts/inter-tight/400Regular';
+import { InterTight_500Medium } from '@expo-google-fonts/inter-tight/500Medium';
+import { InterTight_600SemiBold } from '@expo-google-fonts/inter-tight/600SemiBold';
+import { BodoniModa_500Medium } from '@expo-google-fonts/bodoni-moda/500Medium';
+import { PinyonScript_400Regular } from '@expo-google-fonts/pinyon-script/400Regular';
+import { PixelifySans_500Medium } from '@expo-google-fonts/pixelify-sans/500Medium';
+import { UncialAntiqua_400Regular } from '@expo-google-fonts/uncial-antiqua/400Regular';
+import { UnifrakturCook_700Bold } from '@expo-google-fonts/unifrakturcook/700Bold';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
@@ -71,6 +79,14 @@ export default function RootLayout() {
     Newsreader: Newsreader_500Medium,
     Fraunces: Fraunces_600SemiBold,
     Archivo: ArchivoBlack_400Regular,
+    Tight: InterTight_400Regular,
+    Tight_Medium: InterTight_500Medium,
+    Tight_SemiBold: InterTight_600SemiBold,
+    Bodoni: BodoniModa_500Medium,
+    Pinyon: PinyonScript_400Regular,
+    Piksel: PixelifySans_500Medium,
+    Uncial: UncialAntiqua_400Regular,
+    Fraktur: UnifrakturCook_700Bold,
   });
   const [ready, setReady] = useState(false);
   const wasOffline = useRef(false);

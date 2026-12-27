@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { ChevronLeft, ChevronRight } from '../../../src/modules/ui/icons';
-import { Amount, Card, Columns, Empty, Grow, Progress, Row, Screen, T } from '../../../src/modules/ui';
+import { Amount, Card, Columns, Dither, Empty, Grow, Progress, Row, Screen, T } from '../../../src/modules/ui';
 import { useTheme } from '../../../src/constants/theme';
 import { useFinance } from '../../../src/services/financeData';
 import { monthKey, monthSummary, shiftMonth } from '../../../src/lib/finance';
@@ -65,7 +65,9 @@ export default function Report() {
           {trend.map((t, i) => (
             <View key={i} style={{ flex: 1, alignItems: 'center', gap: 4 }}>
               <T size={10} muted numberOfLines={1}>{t.value ? (t.value >= 1e6 ? tr('{0}jt', (t.value / 1e6).toFixed(1)) : tr('{0}rb', Math.round(t.value / 1e3))) : ''}</T>
-              <Grow key={`${offset}-${t.value}`} axis="y" delay={150 + i * 50} style={{ width: '70%', height: Math.max(2, (t.value / max) * 110), borderRadius: Math.min(8, c.control), backgroundColor: i === 5 ? c.primary : c.dark ? c.border : `${c.primary}40` }} />
+              <Grow key={`${offset}-${t.value}`} axis="y" delay={150 + i * 50} style={{ width: '70%', height: Math.max(2, (t.value / max) * 110), borderRadius: Math.min(8, c.control), overflow: 'hidden', backgroundColor: i === 5 ? c.primary : c.print ? c.card : c.dark ? c.border : `${c.primary}40` }}>
+                {c.print && i !== 5 && <Dither />}
+              </Grow>
               <T size={11} muted>{t.label}</T>
             </View>
           ))}

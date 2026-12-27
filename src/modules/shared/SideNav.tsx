@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { usePathname, useRouter } from 'expo-router';
 import { ChartColumn, Home, List, PiggyBank, Repeat, Settings, Chat, Target, Wallet, Plus } from '../ui/icons';
-import { useTheme } from '../../constants/theme';
+import { round, useTheme } from '../../constants/theme';
 import { Press } from '../ui/motion';
 import { Logo } from '../ui/Logo';
 import { tr } from '../../lib/i18n';
@@ -38,12 +38,12 @@ function NavItem({ item, active, onPress }: { item: Item; active: boolean; onPre
         onPress={onPress}
         onHoverIn={() => setHover(true)}
         onHoverOut={() => setHover(false)}
-        style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22, backgroundColor: active ? c.text : hover ? c.bg : 'transparent' }}
+        style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: round(c, 22), backgroundColor: active ? c.text : hover ? c.bg : 'transparent' }}
       >
         <Icon size={20} color={active ? c.card : c.muted} />
       </Pressable>
       {hover && (
-        <View style={{ position: 'absolute', left: 52, top: 8, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, backgroundColor: c.text, pointerEvents: 'none' }}>
+        <View style={{ position: 'absolute', left: 52, top: 8, paddingHorizontal: 10, paddingVertical: 5, borderRadius: round(c, 8), backgroundColor: c.text, pointerEvents: 'none' }}>
           <Text numberOfLines={1} style={{ color: c.card, fontSize: 12, fontFamily: c.font.medium, width: 'auto', whiteSpace: 'nowrap' } as object}>{tr(item.label)}</Text>
         </View>
       )}
@@ -65,7 +65,7 @@ export const SideNav = () => {
         <Logo size={28} />
       </View>
       <View style={{ marginBottom: 8 }}>
-        <Press accessibilityLabel={tr('Catat transaksi')} onPress={() => go('/finance/transaction')} style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: c.primary, borderWidth: c.shadow ? c.borderWidth : 0, borderColor: c.border }}>
+        <Press accessibilityLabel={tr('Catat transaksi')} onPress={() => go('/finance/transaction')} style={{ width: 44, height: 44, borderRadius: round(c, 22), alignItems: 'center', justifyContent: 'center', backgroundColor: c.primary, borderWidth: c.shadow ? c.borderWidth : 0, borderColor: c.border }}>
           <Plus size={22} color={c.onPrimary} strokeWidth={2.2} />
         </Press>
       </View>
