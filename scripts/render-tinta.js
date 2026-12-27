@@ -23,30 +23,49 @@ const edge = (poly, x, y) => Math.min(...poly.map(([ax, ay], i) => {
   return Math.hypot(x - ax - k * (bx - ax), y - ay - k * (by - ay));
 }));
 
-// Kepala menghadap kanan, satuannya jari-jari leher; y ke atas.
-const UPPER = [[-1, 1], [0, 1.3], [1.1, 1.35], [2.4, 0.95], [3.3, 0.45], [3.4, 0], [2, -0.1], [0, -0.1], [-1, -0.2]];
-const LOWER = [[-1, 0.2], [0, 0.05], [2, -0.1], [3.1, -0.15], [3, -0.5], [1.4, -0.9], [0, -1.05], [-1, -1]];
-const FANGS = [[[2.9, 0.05], [2.45, 0.05], [2.75, -0.75]], [[2.1, 0], [1.75, 0], [1.95, -0.5]]];
+// Kepala menghadap kanan, satuannya jari-jari leher; y ke atas. Rahang berputar di sekitar (0, 0).
+const UPPER = [[-1.1, 0.7], [-0.7, 1.25], [0.3, 1.45], [1.2, 1.5], [1.75, 1.15], [2.7, 0.95], [3.35, 0.7], [3.6, 0.25], [3.4, -0.05], [2.2, 0.1], [1, -0.05], [0, -0.15], [-1, -0.3]];
+const LOWER = [[-1, 0.3], [0, 0], [1.1, -0.2], [2.4, -0.1], [3.2, 0.1], [3.3, -0.2], [2.7, -0.6], [1.3, -0.85], [0, -1.15], [-1, -0.95]];
+const HORNS = [[[0.5, 1.3], [-0.35, 1.2], [-1.9, 2.25]], [[-0.4, 1.2], [-0.95, 0.7], [-2.1, 1.35]]];
+const EYE = [[0.55, 1.15], [1.0, 1.12], [2.05, 0.68], [1.6, 0.42], [0.95, 0.5]];
+const TOP_TEETH = [[[3.3, 0.1], [2.75, 0.1], [2.65, -1.45]], [[2.45, 0.1], [2.15, 0.1], [2.2, -0.45]], [[1.95, 0.05], [1.65, 0.05], [1.7, -0.4]], [[1.45, 0], [1.15, 0], [1.2, -0.35]]];
+const LOW_TEETH = [[[3.1, 0], [2.65, -0.1], [2.75, 0.85]], [[2.4, -0.1], [2.1, -0.1], [2.15, 0.35]], [[1.85, -0.15], [1.55, -0.15], [1.6, 0.3]]];
 
 /** Gelap 0..1 untuk satu titik kepala, atau null di luar kepala. */
-function head(x, y, open, flip) {
+function head(x, y, open, flip, light) {
   if (flip) y = -y;
   const turn = (a) => [x * Math.cos(a) + y * Math.sin(a), -x * Math.sin(a) + y * Math.cos(a)];
-  const [ux, uy] = turn(open * 0.35);
-  const [lx, ly] = turn(-open * 0.65);
-  const eye = Math.hypot(ux - 1.25, uy - 0.72);
-  if (eye < 0.13) return 1;
-  if (eye < 0.32) return 0;
-  if (eye < 0.46) return 1;
-  if (inside(UPPER, ux, uy)) return edge(UPPER, ux, uy) < 0.13 ? 1 : 0.3 + 0.35 * Math.max(0, 0.7 - uy) + 0.2 * Math.max(0, 1 - ux);
-  if (open > 0.3 && FANGS.some((f) => inside(f, ux, uy))) return 0;
-  if (inside(LOWER, lx, ly)) return edge(LOWER, lx, ly) < 0.13 ? 1 : 0.55 - 0.3 * ly;
-  if (open < 0.2 && x > 3.3 && x < 5.2 && Math.abs(Math.abs(y + 0.05) - Math.max(0, x - 4.4) * 0.6) < 0.14) return 1;
-  return null;
+  const up = open * 0.45;
+  const low = -open * 0.55;
+  const [ux, uy] = turn(up);
+  const [lx, ly] = turn(low);
+  if (inside(EYE, ux, uy)) return Math.abs(ux - 1.3) < 0.11 ? 1 : 0;
+  if (inside(UPPER, ux, uy)) {
+    const nostril = Math.hypot(ux - 3.1, uy - 0.5) < 0.13;
+    // Alis tebal di atas mata membuat tatapannya marah.
+    if (nostril || edge(EYE, ux, uy) < 0.2 || edge(UPPER, ux, uy) < 0.12) return 1;
+    return (light ? 0.16 : 0.42) + 0.4 * Math.max(0, 0.6 - uy) + 0.22 * Math.sin(ux * 7) * Math.cos(uy * 8);
+  }
+  if (HORNS.some((h) => inside(h, ux, uy))) return HORNS.some((h) => inside(h, ux, uy) && edge(h, ux, uy) < 0.09) ? 1 : 0.15;
+  if (open > 0.2) {
+    // Bergaris tepi, supaya taring putih tetap terlihat di atas kertas.
+    if (TOP_TEETH.some((t) => inside(t, ux, uy)) || LOW_TEETH.some((t) => inside(t, lx, ly))) return 0;
+    if (!light && (edge(TOP_TEETH[0], ux, uy) < 0.13 || edge(LOW_TEETH[0], lx, ly) < 0.13)) return 1;
+  }
+  if (inside(LOWER, lx, ly)) return edge(LOWER, lx, ly) < 0.12 ? 1 : (light ? 0.35 : 0.6) - 0.25 * ly;
+  // Lidah bercabang, menjulur dari dalam mulut.
+  const mid = 0.22 * Math.sin(x * 2.4);
+  const tongue = x > 1.3 && x < 5 && Math.abs(Math.abs(y - mid) - Math.max(0, x - 4) * 0.5) < 0.13;
+  // Rongga mulut hitam pekat sampai ke ujung rahang.
+  const angle = Math.atan2(y, x);
+  if (x > 0 && angle < up && angle > low && Math.hypot(x, y) < 2.9) return tongue ? 0.3 : 1;
+  return tongue ? (open > 0 ? 0.99 : 0.5) : null;
 }
 
 /** Ular di sepanjang `path`, dari awal sampai bagian `progress`. Hasil: gelap per sel, null = kosong. */
-function serpent(w, h, path, radius, progress, open, flip) {
+function serpent(w, h, path, radius, progress, open, flip, light) {
+  // Kepala lebih besar dari lehernya; di kartu saldo dilebihkan supaya tetap terbaca.
+  const big = light ? 1.5 : 1.3;
   const pts = [[...path(0), 0]];
   for (let i = 1; i <= 1500; i++) {
     const [x, y] = path(i / 1500);
@@ -63,9 +82,9 @@ function serpent(w, h, path, radius, progress, open, flip) {
     for (let cx = 0; cx < w; cx++) {
       const x = cx + 0.5;
       const y = cy + 0.5;
-      const dx = (x - tip[0]) / radius;
-      const dy = (y - tip[1]) / radius;
-      let dark = head(dx * Math.cos(a) + dy * Math.sin(a), -(-dx * Math.sin(a) + dy * Math.cos(a)), open, flip);
+      const dx = (x - tip[0]) / (radius * big);
+      const dy = (y - tip[1]) / (radius * big);
+      let dark = head(dx * Math.cos(a) + dy * Math.sin(a), -(-dx * Math.sin(a) + dy * Math.cos(a)), open, flip, light);
       if (dark === null) {
         let best = Infinity;
         let at = 0;
@@ -73,14 +92,28 @@ function serpent(w, h, path, radius, progress, open, flip) {
           const d = (body[i][0] - x) ** 2 + (body[i][1] - y) ** 2;
           if (d < best) [best, at] = [d, i];
         }
-        const d = Math.sqrt(best) / radius;
-        if (d <= 1) {
-          const p = body[at];
+        const p = body[at];
+        const left = tip[2] - p[2];
+        // Leher menyempit sebelum kepala.
+        const d = Math.sqrt(best) / (radius * (0.8 + 0.2 * Math.min(1, left / (radius * 3))));
+        if (d <= 1.55) {
           const q = body[Math.min(body.length - 1, at + 1)];
           const o = body[Math.max(0, at - 1)];
           const side = Math.sign((q[0] - o[0]) * (y - p[1]) - (q[1] - o[1]) * (x - p[0])) * d;
-          const scale = Math.sin(p[2] * 1.15 + Math.abs(side) * 4) * Math.cos(side * 9);
-          dark = d > 1 - 1.1 / radius ? 1 : 0.4 + 0.42 * side + 0.16 * scale;
+          const back = flip ? side : -side;
+          if (d <= 1) {
+            // Sisik belah ketupat dengan tepi gelap; perutnya beruas.
+            const u = p[2] / (radius * 0.42);
+            const v = side * 3.2;
+            const cell = Math.max(Math.abs(((u + v) % 2 + 2) % 2 - 1), Math.abs(((u - v) % 2 + 2) % 2 - 1));
+            const belly = back < -0.55;
+            const rib = Math.abs((p[2] / (radius * 0.3)) % 2 - 1) > 0.6 ? 0.75 : 0.1;
+            dark = d > 1 - 1.1 / radius ? 1 : belly ? rib : (light ? 0.5 : 0.34) + 0.3 * back + 0.42 * cell ** 3;
+          } else if (back > 0 && left > radius * 1.4) {
+            // Duri punggung yang condong ke ekor.
+            const saw = (p[2] / (radius * 0.85)) % 1;
+            if (d < 1 + 0.55 * (1 - saw)) dark = light ? 0.2 : 1;
+          }
         }
       }
       grid[cy * w + cx] = dark;
@@ -117,12 +150,12 @@ function save(name, cell, w, h, frames, light) {
 // Latar: turun dari kanan atas, berkelok, kepala di kiri bawah.
 const W = 130;
 const H = 250;
-save('tinta-serpent', 3, W, H, [serpent(W, H, (t) => [66 + 44 * Math.cos(t * 7.6), -12 + t * 210], 13, 1, 0.42, true)]);
+save('tinta-serpent', 3, W, H, [serpent(W, H, (t) => [66 + 44 * Math.cos(t * 7.6), -12 + t * 200], 12, 1, 1, true)]);
 
 // Kartu saldo: merayap dari kiri; ukuran dan jumlah langkahnya dipakai di Backdrop.tsx (Crawl).
-const crawl = (t) => [-12 + t * 125, 24 + 8 * Math.sin(t * 9.8 + 0.4)];
+const crawl = (t) => [-12 + t * 108, 30 + 4.5 * Math.sin(t * 9.2 + 0.4)];
 const steps = [0.02, 0.14, 0.26, 0.37, 0.48, 0.58, 0.67, 0.75, 0.82, 0.88, 0.93, 0.97, 1, 1, 1, 1];
-save('tinta-crawl', 2, 150, 44, steps.map((p, i) => serpent(150, 44, crawl, 8.5, p, [0, 0.2, 0.4, 0.6][i - 12] ?? 0, false)), true);
+save('tinta-crawl', 2, 150, 44, steps.map((p, i) => serpent(150, 44, crawl, 7.5, p, [0, 0.35, 0.7, 1][i - 12] ?? 0, false, true)), true);
 
 // Papan catur 3 dp untuk layar gelap dan bidang abu-abu.
 const N = 16;
