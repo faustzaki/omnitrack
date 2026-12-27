@@ -111,7 +111,7 @@ const CRAWL_Y = {
   outputRange: [0, ...STEPS.flatMap((_, i) => [-i * FRAME.height, -(i + 1) * FRAME.height]), -(FRAMES - 1) * FRAME.height],
 };
 
-/** Kobra merayap masuk dari kiri, tegak, mengembangkan tudung, lalu membuka mulut; berhenti di gambar terakhir. */
+/** Ular laut muncul dari ombak, menegakkan kepala, lalu membuka mulut; berhenti di gambar terakhir. */
 export const Crawl = memo(function Crawl() {
   const value = useEnter(1500, 250, Easing.linear);
   return (
