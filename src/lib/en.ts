@@ -323,7 +323,7 @@ export const EN: Record<string, string> = {
   Samudra: 'Ocean',
   Polos: 'Plain',
   Tinta: 'Ink',
-  'Satu tinta hitam di kertas, dengan ular piksel': 'One black ink on paper, with a pixel serpent',
+  'Satu tinta hitam di kertas, dengan kobra Jörmungandr': 'One black ink on paper, with the cobra Jörmungandr',
   'Gradien lime dan lavender di atas arang': 'Lime and lavender gradient on charcoal',
   'Warna rata tanpa gradien, satu aksen lime': 'Flat colors, no gradient, one lime accent',
   'Bersih, ikut mode terang atau gelap': 'Clean, follows light or dark mode',

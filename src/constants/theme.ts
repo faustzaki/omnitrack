@@ -73,7 +73,7 @@ const bifrost: Theme = {
 const tinta: Theme = {
   id: 'tinta',
   name: 'Tinta',
-  desc: 'Satu tinta hitam di kertas, dengan ular piksel',
+  desc: 'Satu tinta hitam di kertas, dengan kobra Jörmungandr',
   dark: false,
   bg: '#ECECEA',
   card: '#ECECEA',

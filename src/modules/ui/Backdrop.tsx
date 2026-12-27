@@ -88,7 +88,7 @@ export function Scrim({ opacity }: { opacity: number }) {
   return c.print ? <Dither /> : <View style={[StyleSheet.absoluteFill, { backgroundColor: `rgba(0,0,0,${opacity})` }]} />;
 }
 
-const SNAKE = { width: 390, height: 750 };
+const SNAKE = { width: 390, height: 780 };
 
 /** Ular turun dari atas layar sekali, lalu ikut bergeser pelan saat layar digulir. */
 function Serpent({ scroll }: { scroll?: Animated.Value }) {
@@ -103,7 +103,7 @@ function Serpent({ scroll }: { scroll?: Animated.Value }) {
 }
 
 const FRAMES = 16;
-const FRAME = { width: 300, height: 88 };
+const FRAME = { width: 300, height: 90 };
 // Pindah gambar seketika di tiap langkah, tanpa posisi di antaranya.
 const STEPS = Array.from({ length: FRAMES - 1 }, (_, i) => (i + 1) / FRAMES);
 const CRAWL_Y = {
@@ -111,7 +111,7 @@ const CRAWL_Y = {
   outputRange: [0, ...STEPS.flatMap((_, i) => [-i * FRAME.height, -(i + 1) * FRAME.height]), -(FRAMES - 1) * FRAME.height],
 };
 
-/** Ular merayap masuk dari kiri lalu membuka mulut; berhenti di gambar terakhir. */
+/** Kobra merayap masuk dari kiri, tegak, mengembangkan tudung, lalu membuka mulut; berhenti di gambar terakhir. */
 export const Crawl = memo(function Crawl() {
   const value = useEnter(1500, 250, Easing.linear);
   return (
