@@ -2,7 +2,7 @@
   "expo": {
     "name": "OmniTrack",
     "slug": "omnitrack",
-    "version": "1.6.0",
+    "version": "1.7.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "omnitrack",
@@ -18,7 +18,7 @@
     },
     "android": {
       "package": "com.omnitrack.app",
-      "versionCode": 10600,
+      "versionCode": 10700,
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
         "backgroundColor": "#171618"
