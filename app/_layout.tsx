@@ -31,7 +31,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import * as Notifications from 'expo-notifications';
 import { initDB, removeSampleData } from '../src/services/localDb';
 import { checkOnLaunch } from '../src/services/appUpdate';
-import { refreshCapture } from '../src/services/autoCapture';
+import { autoRecord } from '../src/services/autoRecord';
 import { syncWidget } from '../src/services/widget';
 import { LockGate } from '../src/modules/shared/LockGate';
 import { flushToSupabase, useAutoSync } from '../src/services/syncQueue';
@@ -102,7 +102,7 @@ export default function RootLayout() {
         checkOnLaunch();
         // Jadwalkan ulang pengingat setelah tabel siap.
         await syncSavingReminders();
-        refreshCapture();
+        await autoRecord();
         const data = await loadFinance();
         syncWidget(data);
         await syncRecurringReminders(data.recurring);
@@ -119,7 +119,7 @@ export default function RootLayout() {
     if (!ready) return;
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') {
-        refreshCapture();
+        autoRecord();
         checkOnLaunch();
       }
       else if (state === 'background') loadFinance().then(syncWidget).catch(console.error);

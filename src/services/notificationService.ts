@@ -126,8 +126,8 @@ export async function syncRecurringReminders(items: Recurring[]) {
       await Notifications.scheduleNotificationAsync({
         identifier: `recurring-${item.id}`,
         content: {
-          title: item.type === 'expense' ? tr('Tagihan jatuh tempo') : tr('Pemasukan rutin'),
-          body: `${item.note || trName(item.category)}: ${rupiah(item.amount)}`,
+          title: tr({ expense: 'Tagihan jatuh tempo', income: 'Pemasukan rutin', transfer: 'Waktunya pindah dana' }[item.type]),
+          body: `${item.note || (item.type === 'transfer' ? tr('Pindah dana') : trName(item.category))}: ${rupiah(item.amount)}`,
           sound: 'omni_bell.wav',
         },
         trigger: {

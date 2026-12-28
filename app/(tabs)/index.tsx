@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { useRouter } from 'expo-router';
 import NetInfo from '@react-native-community/netinfo';
-import { ArrowDownLeft, ArrowUpRight, Camera, ChevronRight, Eye, EyeOff, PiggyBank, Repeat, Settings, Target, Wallet as WalletIcon, Idea } from '../../src/modules/ui/icons';
+import { ArrowDownLeft, ArrowUpRight, Camera, ChevronRight, Eye, EyeOff, Heart, PiggyBank, Repeat, Settings, Target, Wallet as WalletIcon, Idea } from '../../src/modules/ui/icons';
 import { Amount, Button, Card, Columns, Empty, Hero, Press, Row, Screen, Sheet, T } from '../../src/modules/ui';
 import { useTheme } from '../../src/constants/theme';
 import { useFinance } from '../../src/services/financeData';
@@ -68,6 +68,7 @@ export default function Dashboard() {
     { label: tr('Budget'), icon: Target, path: '/finance/budget' },
     { label: tr('Tabungan'), icon: PiggyBank, path: '/finance/saving' },
     { label: tr('Rutin'), icon: Repeat, path: '/finance/recurring' },
+    { label: tr('Wishlist'), icon: Heart, path: '/finance/wishlist' },
   ];
 
   const balance = (
@@ -191,12 +192,12 @@ export default function Dashboard() {
         <Button label={tr('Catat manual')} variant="outline" style={{ flex: 1 }} onPress={() => router.navigate('/finance/transaction')} />
       </Row>
 
-      {!desktop && <Row>
+      {!desktop && <Row style={{ gap: 8 }}>
         {menu.map(({ label, icon: Icon, path }) => (
           <Press key={path} onPress={() => router.navigate(path as never)} style={{ flex: 1, alignItems: 'center', gap: 6, paddingVertical: 14, borderRadius: c.radius, backgroundColor: c.card, borderWidth: c.borderWidth, borderColor: c.border, boxShadow: c.shadow }}>
             <Icon size={20} color={c.primary} />
             {late && path === '/finance/recurring' && <View accessibilityLabel={tr('Ada jadwal yang lewat jatuh tempo')} style={{ position: 'absolute', top: 10, right: 14, width: 9, height: 9, borderRadius: 5, backgroundColor: c.red }} />}
-            <T size={12}>{label}</T>
+            <T size={12} numberOfLines={1}>{label}</T>
           </Press>
         ))}
       </Row>}

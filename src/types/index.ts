@@ -7,7 +7,7 @@
 export type SyncAction = 'INSERT' | 'UPDATE' | 'DELETE';
 
 /** Syncable table names that support offline-first */
-export type SyncableTable = 'transactions' | 'grab_logs' | 'tasks' | 'saving_goals' | 'saving_records' | 'settings' | 'wallets' | 'transfers' | 'budgets' | 'recurring';
+export type SyncableTable = 'transactions' | 'grab_logs' | 'tasks' | 'saving_goals' | 'saving_records' | 'settings' | 'wallets' | 'transfers' | 'budgets' | 'recurring' | 'wishlist';
 
 // ────────────────────────────────────────────────────────────
 // Base row — common columns shared by all local tables
@@ -171,6 +171,8 @@ export interface InsertSettingsPayload {
 export interface Wallet extends BaseRow {
   name: string;
   initial_balance: number;
+  /** 1: tabungan atau investasi, tidak dihitung sebagai uang belanja. */
+  invest?: number | null;
 }
 
 export interface Transfer extends BaseRow {
@@ -186,7 +188,9 @@ export interface Budget extends BaseRow {
 }
 
 export interface Recurring extends BaseRow {
-  type: TransactionType;
+  /** 'transfer': pindah dana antar dompet, misalnya DCA. */
+  type: TransactionType | 'transfer';
+  /** Untuk pindah dana: yang keluar dari dompet asal, termasuk potongan. */
   amount: number;
   category: string;
   note: string | null;
@@ -194,4 +198,23 @@ export interface Recurring extends BaseRow {
   frequency: 'weekly' | 'monthly';
   next_date: string;
   anchor_day: number;
+  /** Hari 0 (Minggu) sampai 6, atau tanggal 1 sampai 31, dipisah koma. Kosong di jadwal lama. */
+  days?: string | null;
+  to_wallet_id?: string | null;
+  /** Potongan broker atau biaya admin, bagian dari `amount`. */
+  fee?: number | null;
+  /** 1: dicatat sendiri saat jatuh tempo. */
+  auto?: number | null;
+}
+
+export interface WishItem extends BaseRow {
+  title: string;
+  url: string | null;
+  price: number;
+  /** Harga sebelum perubahan terakhir. */
+  old_price: number | null;
+  image: string | null;
+  note: string | null;
+  checked_at: string | null;
+  bought: number;
 }

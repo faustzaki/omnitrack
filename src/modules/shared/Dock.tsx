@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Keyboard, Platform, Text, View } from 'react-native';
 import { usePathname, useRouter } from 'expo-router';
-import { Camera, ChartColumn, Home, LayoutGrid, List, PencilLine, PiggyBank, Plus, Repeat, Settings, Chat, Target, Wallet, type IconType } from '../ui/icons';
+import { Camera, ChartColumn, Heart, Home, LayoutGrid, List, PencilLine, PiggyBank, Plus, Repeat, Settings, Chat, Target, Wallet, type IconType } from '../ui/icons';
 import { useTheme } from '../../constants/theme';
 import { Press, Reveal, Sheet } from '../ui';
 import { NavBar } from './NavBar';
@@ -15,6 +15,7 @@ const MENU = [
   { label: 'Budget', icon: Target, path: '/finance/budget' },
   { label: 'Tabungan', icon: PiggyBank, path: '/finance/saving' },
   { label: 'Rutin', icon: Repeat, path: '/finance/recurring' },
+  { label: 'Wishlist', icon: Heart, path: '/finance/wishlist' },
   { label: 'Pengaturan', icon: Settings, path: '/settings' },
 ] as const;
 

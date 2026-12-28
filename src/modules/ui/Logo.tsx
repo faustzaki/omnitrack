@@ -19,13 +19,13 @@ const FEET = '46% 72%';
 
 const MARK_RATIO = 1.391;
 
-/** Logo berwarna di tema gelap; di tema terang dan polos satu warna mengikuti tema. */
+/** Warna asli logo hanya untuk tema Bifrost; tema lain memakai warna utamanya sendiri. */
 function useTint() {
   const c = useTheme();
-  return c.dark && !c.flat ? undefined : c.primary;
+  return c.id === 'bifrost' ? undefined : c.primary;
 }
 
-/** Ikon logo tanpa latar. Warna aslinya krem, jadi di tema terang diwarnai ulang supaya terbaca. */
+/** Ikon logo tanpa latar. Di luar tema Bifrost diwarnai ulang mengikuti tema. */
 export function Logo({ size = 32, ai }: { size?: number; ai?: boolean }) {
   const tint = useTint();
   return <Image accessibilityLabel={ai ? 'Logo OmniAI' : 'Logo'} source={ai ? AI : MARK} resizeMode="contain" style={{ width: ai ? size : size * MARK_RATIO, height: size }} tintColor={tint} />;

@@ -32,7 +32,7 @@ const PAGE = 1000;
 
 export const SYNC_TABLES: SyncableTable[] = [
   'wallets', 'transactions', 'transfers', 'budgets', 'recurring',
-  'grab_logs', 'tasks', 'saving_goals', 'saving_records', 'settings',
+  'grab_logs', 'tasks', 'saving_goals', 'saving_records', 'settings', 'wishlist',
 ];
 
 /**

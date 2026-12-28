@@ -3,6 +3,7 @@ import { requireOptionalNativeModule } from 'expo';
 type OmniNative = {
   hasNotificationAccess(): boolean;
   openNotificationAccess(): void;
+  installedApps(apps: string[]): string[];
   setWatchedApps(apps: string[]): void;
   readCaptured(): string;
   removeCaptured(ids: string[]): void;

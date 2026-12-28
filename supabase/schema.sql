@@ -1,5 +1,5 @@
 -- Skema lengkap OmniTrack untuk proyek Supabase baru.
--- Jalankan sekali di SQL Editor. Aman dijalankan ulang, dan perlu diulang kalau dulu memakai SQL versi 1.1.
+-- Jalankan sekali di SQL Editor. Aman dijalankan ulang, dan perlu diulang kalau dulu memakai SQL sebelum versi 1.7.
 
 create table if not exists transactions (
   id text primary key, user_id text not null, type text not null check (type in ('income', 'expense')),
@@ -25,6 +25,16 @@ create table if not exists recurring (
   id text primary key, user_id text not null, type text not null, amount numeric not null,
   category text not null, note text, wallet_id text, frequency text not null,
   next_date date not null, anchor_day int not null, created_at timestamptz default now()
+);
+alter table wallets add column if not exists invest int;
+alter table recurring add column if not exists days text;
+alter table recurring add column if not exists to_wallet_id text;
+alter table recurring add column if not exists fee numeric;
+alter table recurring add column if not exists auto int;
+create table if not exists wishlist (
+  id text primary key, user_id text not null, title text not null, url text,
+  price numeric not null default 0, old_price numeric, image text, note text,
+  checked_at text, bought int not null default 0, created_at timestamptz default now()
 );
 create table if not exists saving_goals (
   id text primary key, user_id text not null, title text not null, target_amount numeric not null,
@@ -54,7 +64,7 @@ do $$
 declare t text;
 begin
   foreach t in array array['transactions', 'wallets', 'transfers', 'budgets', 'recurring',
-                           'saving_goals', 'saving_records', 'grab_logs', 'tasks', 'settings'] loop
+                           'saving_goals', 'saving_records', 'grab_logs', 'tasks', 'settings', 'wishlist'] loop
     -- Kunci utama per akun, supaya dua akun di satu proyek tidak saling menabrak.
     execute format('alter table %I drop constraint if exists %I', t, t || '_pkey');
     execute format('alter table %I add constraint %I primary key (user_id, id)', t, t || '_pkey');

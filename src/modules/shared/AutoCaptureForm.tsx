@@ -3,6 +3,8 @@ import { AppState, Linking, View } from 'react-native';
 import { useTheme } from '../../constants/theme';
 import { tr } from '../../lib/i18n';
 import { refreshCapture, useCapture } from '../../services/autoCapture';
+import { useFinance } from '../../services/financeData';
+import { BankApps } from './BankApps';
 import { native } from '../../services/native';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { Button, Row, T, Toggle } from '../ui';
@@ -11,7 +13,8 @@ import { Check, CircleAlert } from '../ui/icons';
 /** Menyalakan pembacaan notifikasi bank dan menuntun pemberian izinnya. */
 export function AutoCaptureForm() {
   const c = useTheme();
-  const { autoCapture, setAutoCapture } = useSettingsStore();
+  const { autoCapture, setAutoCapture, autoSave, setAutoSave } = useSettingsStore();
+  const { data, reload } = useFinance();
   const allowed = useCapture((s) => s.allowed);
 
   useEffect(() => {
@@ -32,7 +35,7 @@ export function AutoCaptureForm() {
         <T bold style={{ flex: 1 }}>{tr('Catat dari notifikasi bank')}</T>
         <Toggle label={tr('Catat dari notifikasi bank')} value={autoCapture} onChange={change} />
       </Row>
-      <T muted size={12}>{tr('Pembayaran dari GoPay, OVO, DANA, ShopeePay, BCA, BRI, Mandiri, BNI, Jago, SeaBank, dan lainnya muncul sebagai draf di beranda. Notifikasinya hanya dibaca di HP ini, dan aplikasi lain diabaikan.')}</T>
+      <T muted size={12}>{tr('Pembayaran dari GoPay, OVO, DANA, ShopeePay, BCA, BRI, Mandiri, BNI, Jago, SeaBank, dan lainnya tercatat dari notifikasinya. Notifikasinya hanya dibaca di HP ini, dan aplikasi lain diabaikan.')}</T>
       {autoCapture && (allowed ? (
         <Row style={{ gap: 8 }}>
           <Check size={17} color={c.green} />
@@ -49,6 +52,18 @@ export function AutoCaptureForm() {
           <Button label={tr('Buka info aplikasi')} variant="outline" onPress={() => Linking.openSettings()} />
         </>
       ))}
+      {autoCapture && (
+        <>
+          <Row style={{ justifyContent: 'space-between' }}>
+            <T bold style={{ flex: 1 }}>{tr('Simpan tanpa konfirmasi')}</T>
+            <Toggle label={tr('Simpan tanpa konfirmasi')} value={autoSave} onChange={setAutoSave} />
+          </Row>
+          <T muted size={12}>{autoSave ? tr('Transaksi langsung tersimpan saat aplikasi dibuka, asalkan dompetnya sudah ada. Sisanya tetap menunggu di beranda.') : tr('Transaksi menunggu di beranda sampai kamu tekan Simpan.')}</T>
+        </>
+      )}
+      <View style={{ height: 1, backgroundColor: c.border, marginVertical: 4 }} />
+      <T bold>{tr('Bank dan e-wallet')}</T>
+      <BankApps wallets={data?.wallets ?? []} balances={data?.balances ?? {}} onSaved={reload} />
     </View>
   );
 }

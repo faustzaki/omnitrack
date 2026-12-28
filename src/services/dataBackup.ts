@@ -41,7 +41,8 @@ export const exportBackupData = async () => {
         wallets: await listRows('wallets'),
         transfers: await listRows('transfers'),
         budgets: await listRows('budgets'),
-        recurring: await listRows('recurring')
+        recurring: await listRows('recurring'),
+        wishlist: await listRows('wishlist')
       }
     };
 
@@ -116,7 +117,7 @@ export const importBackupData = async (onSuccess: () => void) => {
               for (const sg of savingGoals) await insertSavingGoal({ ...sg, user_id: 'default-user' });
               for (const sr of savingRecords) await insertSavingRecord({ ...sr, user_id: 'default-user' });
 
-              for (const table of ['wallets', 'transfers', 'budgets', 'recurring'] as const) {
+              for (const table of ['wallets', 'transfers', 'budgets', 'recurring', 'wishlist'] as const) {
                 for (const row of backupData.data[table] ?? []) await saveRow(table, row);
               }
 

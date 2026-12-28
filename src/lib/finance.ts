@@ -45,21 +45,28 @@ export function monthSummary(txs: Transaction[], month: string) {
   return { income, expense, byCategory };
 }
 
+type Schedule = Pick<Recurring, 'frequency' | 'next_date' | 'anchor_day' | 'days'>;
+
+/** Hari (0 = Minggu) atau tanggal yang dipilih. Jadwal lama hanya punya satu. */
+export function dueDays(r: Schedule): number[] {
+  const list = (r.days ?? '').split(',').filter(Boolean).map(Number);
+  return list.length ? list : [r.frequency === 'weekly' ? parseDate(r.next_date).getDay() : r.anchor_day];
+}
+
 /** Jadwal berikutnya; tanggal 29–31 dijepit ke akhir bulan tanpa bergeser permanen. */
-export function nextDate(date: string, frequency: Recurring['frequency'], anchorDay: number): string {
-  const d = parseDate(date);
-  if (frequency === 'weekly') {
-    d.setDate(d.getDate() + 7);
-    return localDate(d);
-  }
-  const lastDay = new Date(d.getFullYear(), d.getMonth() + 2, 0).getDate();
-  return localDate(new Date(d.getFullYear(), d.getMonth() + 1, Math.min(anchorDay, lastDay)));
+export function nextDate(r: Schedule): string {
+  const d = parseDate(r.next_date);
+  d.setDate(d.getDate() + 1);
+  return firstDue(r.frequency, dueDays(r), localDate(d));
 }
 
 export const WEEKDAYS = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 
-/** Jatuh tempo pertama mulai hari ini. `pick`: tanggal 1–31 untuk bulanan, hari 0 (Minggu)–6 untuk mingguan. */
-export function firstDue(frequency: Recurring['frequency'], pick: number, today = localDate()): string {
+/** Jatuh tempo pertama mulai `today`. `picks`: tanggal 1–31 untuk bulanan, hari 0 (Minggu)–6 untuk mingguan. */
+export const firstDue = (frequency: Recurring['frequency'], picks: number[], today = localDate()): string =>
+  picks.map((pick) => dueOn(frequency, pick, today)).sort()[0]!;
+
+function dueOn(frequency: Recurring['frequency'], pick: number, today: string): string {
   const d = parseDate(today);
   if (frequency === 'weekly') {
     d.setDate(d.getDate() + ((pick - d.getDay() + 7) % 7));
@@ -76,8 +83,12 @@ export function firstDue(frequency: Recurring['frequency'], pick: number, today 
 /** Berapa hari sebuah jadwal sudah lewat; negatif berarti belum jatuh tempo. */
 export const daysLate = (next: string, today = localDate()) => Math.round((parseDate(today).getTime() - parseDate(next).getTime()) / 86400000);
 
-export function scheduleLabel(r: Pick<Recurring, 'frequency' | 'next_date' | 'anchor_day'>): string {
-  return r.frequency === 'weekly' ? tr('Setiap hari {0}', tr(WEEKDAYS[parseDate(r.next_date).getDay()]!)) : tr('Setiap tanggal {0}', r.anchor_day);
+export function scheduleLabel(r: Schedule): string {
+  const days = dueDays(r);
+  if (r.frequency === 'monthly') return tr('Setiap tanggal {0}', [...days].sort((a, b) => a - b).join(', '));
+  if (days.length === 7) return tr('Setiap hari');
+  // Minggu ditaruh di akhir.
+  return tr('Setiap hari {0}', [...days].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map((n) => tr(WEEKDAYS[n]!)).join(', '));
 }
 
 export interface SafeToSpend {
@@ -88,6 +99,8 @@ export interface SafeToSpend {
   spentToday: number;
   /** Uang di awal hari, tagihan sampai `until`, dan sisihan tabungan. */
   money: number;
+  /** Isi dompet investasi, tidak ikut dibagi. */
+  invested: number;
   bills: number;
   savings: number;
   days: number;
@@ -101,11 +114,15 @@ export interface SafeToSpend {
 export function safeToSpend(input: {
   balance: number;
   txs: Pick<Transaction, 'type' | 'amount' | 'date'>[];
-  recurring: Pick<Recurring, 'type' | 'amount' | 'frequency' | 'next_date' | 'anchor_day'>[];
+  recurring: (Schedule & Pick<Recurring, 'type' | 'amount' | 'wallet_id' | 'to_wallet_id' | 'fee'>)[];
   goals: { target_amount: number; current_amount: number; target_date: string | null }[];
+  wallets?: Pick<Wallet, 'id' | 'invest'>[];
+  balances?: Record<string, number>;
   now?: Date;
 }): SafeToSpend {
-  const { balance, txs, recurring, goals, now = new Date() } = input;
+  const { balance, txs, recurring, goals, wallets = [], balances = {}, now = new Date() } = input;
+  const locked = new Set(wallets.filter((w) => w.invest).map((w) => w.id));
+  const invested = [...locked].reduce((n, id) => n + (balances[id] ?? 0), 0);
   const today = localDate(now);
   const addDays = (n: number) => localDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() + n));
   const daysTo = (date: string) => Math.round((parseDate(date).getTime() - parseDate(today).getTime()) / 86400000);
@@ -117,8 +134,10 @@ export function safeToSpend(input: {
 
   let bills = 0;
   for (const r of recurring) {
-    if (r.type !== 'expense') continue;
-    for (let date = r.next_date; date <= until; date = nextDate(date, r.frequency, r.anchor_day)) bills += r.amount;
+    if (r.type === 'income' || locked.has(r.wallet_id ?? '')) continue;
+    // Pindah dana antar dompet belanja hanya memakan potongannya; ke dompet investasi, semuanya.
+    const cost = r.type === 'expense' || locked.has(r.to_wallet_id ?? '') ? r.amount : r.fee ?? 0;
+    for (let at: Schedule = r; at.next_date <= until; at = { ...at, next_date: nextDate(at) }) bills += cost;
   }
 
   let savings = 0;
@@ -129,10 +148,10 @@ export function safeToSpend(input: {
   }
 
   const spentToday = txs.filter((t) => t.type === 'expense' && t.date === today).reduce((n, t) => n + t.amount, 0);
-  const money = balance + spentToday;
+  const money = balance - invested + spentToday;
   // Dibulatkan ke bawah ke ratusan supaya angkanya enak dipakai.
   const perDay = Math.max(0, Math.floor((money - bills - savings) / days / 100) * 100);
-  return { perDay, left: perDay - spentToday, spentToday, money, bills, savings: Math.round(savings), days, until, untilIncome: !!income };
+  return { perDay, left: perDay - spentToday, spentToday, money, invested, bills, savings: Math.round(savings), days, until, untilIncome: !!income };
 }
 
 export interface Insight {

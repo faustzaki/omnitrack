@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
 import android.speech.RecognizerIntent
@@ -39,6 +40,13 @@ class OmniNativeModule : Module() {
         )
       } catch (_: ActivityNotFoundException) {
         context.startActivity(list)
+      }
+    }
+
+    // Hanya bisa melihat aplikasi yang didaftarkan di <queries> pada AndroidManifest.
+    Function("installedApps") { apps: List<String> ->
+      apps.filter { app ->
+        try { context.packageManager.getPackageInfo(app, 0); true } catch (_: PackageManager.NameNotFoundException) { false }
       }
     }
 

@@ -49,6 +49,7 @@ export function SafeToday({ data }: { data: Finance }) {
           <View style={{ height: 1, backgroundColor: c.border }} />
           {line(over ? tr('Lewat') : tr('Sisa hari ini'), rupiah(Math.abs(s.left)), true)}
         </View>
+        {s.invested > 0 && <T muted size={12}>{tr('Dompet investasi ({0}) tidak ikut dihitung.', total(s.invested))}</T>}
         {s.perDay === 0 && s.money > 0 && <T size={13} color={c.amber}>{tr('Uangmu belum cukup untuk tagihan dan target tabungan sampai {0}.', day)}</T>}
         {dailyTarget > 0 && <T muted size={12}>{tr('Batas harian yang kamu atur: {0}.', rupiah(dailyTarget))}</T>}
         <T muted size={12}>{tr('Tambahkan gaji dan tagihan di menu Rutin supaya hitungannya makin tepat.')}</T>

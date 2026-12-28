@@ -77,12 +77,13 @@ export async function checkDatabase(typed?: Database): Promise<DatabaseCheck> {
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), 15000);
   try {
-    const res = await fetch(`${cleanUrl(url)}/rest/v1/recurring?select=id&limit=1`, {
+    const res = await fetch(`${cleanUrl(url)}/rest/v1/recurring?select=id,days&limit=1`, {
       headers: { apikey: key, ...(key.startsWith('sb_') ? {} : { Authorization: `Bearer ${key}` }) },
       signal: abort.signal,
     });
     if (res.ok) return { status: 'ok', message: tr('Database tersambung.') };
-    if (res.status === 404) return { status: 'schema', message: tr('Tersambung, tetapi tabelnya belum ada. Jalankan SQL-nya di Supabase, lalu cek lagi.') };
+    // 400: tabelnya ada, tetapi kolom versi 1.7 belum.
+    if (res.status === 404 || res.status === 400) return { status: 'schema', message: tr('Tersambung, tetapi tabelnya belum ada atau versi lama. Jalankan SQL terbaru di Supabase, lalu cek lagi.') };
     if (res.status === 401 || res.status === 403) return { status: 'bad', message: tr('Kunci ditolak. Salin ulang dari Supabase.') };
     return { status: 'bad', message: tr('Database menjawab galat {0}. Coba lagi.', res.status) };
   } catch {

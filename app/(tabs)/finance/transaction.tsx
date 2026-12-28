@@ -101,7 +101,7 @@ export default function AddTransaction() {
     if (!detected || !data) return;
     router.setParams({ detected: undefined });
     const d = useCapture.getState().drafts.find((x) => x.id === detected);
-    if (!d) return;
+    if (!d || d.type === 'transfer') return;
     setSource(d.id);
     setDraft({ type: d.type, amount: d.amount, category: d.category, note: d.note, date: localDate(new Date(d.time)), wallet: walletFor(d, data.wallets) });
   }, [detected, data, router]);

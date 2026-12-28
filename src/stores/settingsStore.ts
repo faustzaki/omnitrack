@@ -26,6 +26,8 @@ interface SettingsState {
   appLock: boolean;
   /** Baca notifikasi bank menjadi draf transaksi. */
   autoCapture: boolean;
+  /** Draf dari notifikasi bank langsung disimpan kalau dompetnya sudah ada. */
+  autoSave: boolean;
   autoAdvice: boolean;
   dailyTarget: number;
   grabTarget: number;
@@ -45,6 +47,7 @@ interface SettingsState {
   setOfferedUpdate: (offer: string) => void;
   setAppLock: (enabled: boolean) => void;
   setAutoCapture: (enabled: boolean) => void;
+  setAutoSave: (enabled: boolean) => void;
   setAutoAdvice: (enabled: boolean) => void;
   setDailyTarget: (target: number) => void;
   setGrabTarget: (target: number) => void;
@@ -105,6 +108,7 @@ export const useSettingsStore = create<SettingsState>()(
       offeredUpdate: '',
       appLock: false,
       autoCapture: false,
+      autoSave: false,
       autoAdvice: true,
       dailyTarget: 100000,
       grabTarget: 150000,
@@ -125,6 +129,7 @@ export const useSettingsStore = create<SettingsState>()(
       setOfferedUpdate: (offeredUpdate) => set({ offeredUpdate }),
       setAppLock: (appLock) => set({ appLock }),
       setAutoCapture: (autoCapture) => set({ autoCapture }),
+      setAutoSave: (autoSave) => set({ autoSave }),
       setAutoAdvice: (autoAdvice) => set({ autoAdvice }),
       setDailyTarget: (dailyTarget) => set({ dailyTarget }),
       setGrabTarget: (grabTarget) => set({ grabTarget }),

@@ -15,7 +15,7 @@ export function buildNotifs(data: Finance, dailyLimit: number, now = new Date())
   for (const r of data.recurring) {
     const days = daysBetween(today, r.next_date);
     if (days > 7) continue;
-    const name = r.note || trName(r.category);
+    const name = r.note || (r.type === 'transfer' ? tr('Pindah dana') : trName(r.category));
     const when = days < 0 ? tr('terlambat {0} hari', -days) : days === 0 ? tr('jatuh tempo hari ini') : tr('jatuh tempo {0} hari lagi', days);
     list.push({ id: `bill-${r.id}-${r.next_date}`, kind: 'bill', level: days <= 0 ? 'danger' : 'warn', title: `${name} ${when}`, body: `${rupiah(r.amount)} · ${r.next_date}`, path: '/finance/recurring', focus: r.id });
   }

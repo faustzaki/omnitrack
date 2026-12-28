@@ -4,12 +4,12 @@ import { useFocusEffect } from '@react-navigation/native';
 import { getDataVersion, getGrabLogsByUser, getSavingGoalsWithCurrentAmount, getSavingRecordsByUser, getTransactionsByUser, listRows } from './localDb';
 import { DEFAULT_WALLET_ID, walletBalances } from '../lib/finance';
 import { localDate } from '../lib/format';
-import type { Budget, Recurring, Transfer, Wallet } from '../types';
+import type { Budget, Recurring, Transfer, Wallet, WishItem } from '../types';
 
 const USER = 'default-user';
 
 async function readFinance() {
-  const [txs, grabLogs, goals, records, custom, transfers, budgets, recurring] = await Promise.all([
+  const [txs, grabLogs, goals, records, custom, transfers, budgets, recurring, wishlist] = await Promise.all([
     getTransactionsByUser(USER),
     getGrabLogsByUser(USER),
     getSavingGoalsWithCurrentAmount(USER),
@@ -18,6 +18,7 @@ async function readFinance() {
     listRows<Transfer>('transfers'),
     listRows<Budget>('budgets'),
     listRows<Recurring>('recurring'),
+    listRows<WishItem>('wishlist'),
   ]);
   const cash = custom.find((w) => w.id === DEFAULT_WALLET_ID) ?? ({ id: DEFAULT_WALLET_ID, name: 'Tunai', initial_balance: 0 } as Wallet);
   const wallets = [cash, ...custom.filter((w) => w.id !== DEFAULT_WALLET_ID)];
@@ -25,7 +26,7 @@ async function readFinance() {
   const grabProfit = grabLogs.reduce((s, g) => s + g.total_profit, 0);
   const balances = walletBalances(wallets, txs, transfers, { grabProfit, saved });
   const balance = Object.values(balances).reduce((s, n) => s + n, 0);
-  return { txs, grabLogs, goals, records, wallets, transfers, budgets, recurring, balances, balance, saved };
+  return { txs, grabLogs, goals, records, wallets, transfers, budgets, recurring, wishlist, balances, balance, saved };
 }
 
 export type Finance = Awaited<ReturnType<typeof readFinance>>;

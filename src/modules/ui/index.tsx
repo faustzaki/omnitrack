@@ -69,7 +69,8 @@ export function Screen({ title, back, right, logo, wide, maxWidth = 640, list, c
     </>
   );
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: c.bg }}>
+    // Android edge-to-edge tidak mengecilkan jendela saat keyboard muncul, jadi ruangnya dibuat sendiri.
+    <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: c.bg }}>
       <Backdrop theme={c} scroll={scroll} />
       {list ? (
         <Animated.FlatList {...list} {...track} keyboardShouldPersistTaps="handled" initialNumToRender={12} windowSize={7} ListHeaderComponent={<View style={{ gap: 12, paddingBottom: 12 }}>{body}</View>} contentContainerStyle={content} />
@@ -139,21 +140,21 @@ export function T({ children, size = 14, muted, bold, display, title, color, sty
   );
 }
 
-const INK_FROM = [242, 236, 138];
-const INK_TO = [245, 239, 220];
+const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 
-/** Judul halaman: kuning pucat yang memudar ke krem, sama dengan tulisan logo. */
+/** Judul halaman, sewarna dengan logo: kuning pucat ke krem di Bifrost, warna utama ke warna teks di tema lain. */
 export function Title({ children }: { children: string }) {
   const c = useTheme();
-  const ink = c.dark && !c.flat;
+  const [from, to] = c.id === 'bifrost' ? [[242, 236, 138], [245, 239, 220]] : [rgb(c.primary), rgb(c.text)];
+  const ink = !c.flat;
   if (c.print) return <View style={{ flex: 1, minWidth: 0, alignItems: 'flex-start' }}><View style={{ backgroundColor: c.bg, paddingRight: 8 }}><Lettering size={38} header>{children}</Lettering></View></View>;
   const web = ink && Platform.OS === 'web';
   const style = { flexShrink: 1, color: c.text, fontSize: 30, letterSpacing: -0.5, fontFamily: c.font.title };
-  const clip = { color: 'transparent', backgroundImage: `linear-gradient(20deg, rgb(${INK_FROM}) 12%, rgb(${INK_TO}) 58%)`, backgroundClip: 'text', WebkitBackgroundClip: 'text' } as object;
+  const clip = { color: 'transparent', backgroundImage: `linear-gradient(20deg, rgb(${from}) 12%, rgb(${to}) 58%)`, backgroundClip: 'text', WebkitBackgroundClip: 'text' } as object;
   // Di HP teks tidak bisa diisi gradien, jadi warnanya bergeser per huruf.
   const shade = (i: number) => {
     const k = Math.min(1, i / Math.max(1, children.length * 0.6));
-    return `rgb(${INK_FROM.map((v, n) => Math.round(v + (INK_TO[n]! - v) * k)).join(',')})`;
+    return `rgb(${from!.map((v, n) => Math.round(v + (to![n]! - v) * k)).join(',')})`;
   };
   return (
     <View style={{ flex: 1, minWidth: 0, flexDirection: 'row' }}>
@@ -222,12 +223,13 @@ export function MoneyInput({ label, value, onChange }: { label: string; value: n
   return <Input label={label} keyboardType="numeric" placeholder="0" value={groupDigits(value)} onChangeText={(s) => onChange(toNumber(s))} />;
 }
 
-export function Chips<V extends string>({ options, value, onChange }: { options: { value: V; label: string; icon?: React.ReactNode }[]; value: V; onChange: (v: V) => void }) {
+/** Pilihan satu nilai; kalau `value` berupa daftar, beberapa pilihan bisa menyala sekaligus. */
+export function Chips<V extends string>({ options, value, onChange }: { options: { value: V; label: string; icon?: React.ReactNode }[]; value: V | V[]; onChange: (v: V) => void }) {
   const c = useTheme();
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
       {options.map((o) => {
-        const on = o.value === value;
+        const on = Array.isArray(value) ? value.includes(o.value) : o.value === value;
         return (
           <Press key={o.value} accessibilityState={{ selected: on }} onPress={() => onChange(o.value)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: o.icon ? 8 : 14, paddingRight: 14, paddingVertical: o.icon ? 6 : 8, borderRadius: c.control, borderWidth: c.borderWidth, borderColor: on && !c.shadow ? c.primary : c.border, backgroundColor: on && !c.print ? c.primary : c.card }}>
             {c.print && <Fill on={on} color={c.primary} />}
@@ -336,7 +338,7 @@ function SheetBody({ visible, title, onClose, onClosed, children }: { visible: b
   const travel = desktop ? 28 : height || screen;
   return (
     <Modal visible transparent animationType="none" onShow={() => setShown(true)} onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, justifyContent: desktop ? 'center' : 'flex-end', pointerEvents: visible ? 'auto' : 'none' }}>
+      <KeyboardAvoidingView behavior="padding" style={{ flex: 1, justifyContent: desktop ? 'center' : 'flex-end', pointerEvents: visible ? 'auto' : 'none' }}>
         <Animated.View style={[StyleSheet.absoluteFill, { opacity: progress }]}>
           <Scrim opacity={0.45} />
           <Pressable accessibilityLabel={tr('Tutup')} onPress={onClose} style={StyleSheet.absoluteFill} />
@@ -344,7 +346,7 @@ function SheetBody({ visible, title, onClose, onClosed, children }: { visible: b
         <Animated.View
           onLayout={(e) => setHeight(e.nativeEvent.layout.height)}
           style={[
-            { maxHeight: '85%', backgroundColor: c.card, borderColor: c.border, borderWidth: c.borderWidth, borderTopLeftRadius: c.radius, borderTopRightRadius: c.radius },
+            { maxHeight: '85%', flexShrink: 1, backgroundColor: c.card, borderColor: c.border, borderWidth: c.borderWidth, borderTopLeftRadius: c.radius, borderTopRightRadius: c.radius },
             desktop && { width: 480, alignSelf: 'center', borderRadius: c.radius },
             { opacity: desktop ? progress : 1, transform: [{ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [travel, 0] }) }] },
           ]}

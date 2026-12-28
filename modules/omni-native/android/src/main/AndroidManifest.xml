@@ -1,4 +1,30 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- Bank dan e-wallet di src/lib/bankNotif.ts, supaya bisa dicek terpasang atau tidak. -->
+  <queries>
+    <package android:name="com.gojek.gopay" />
+    <package android:name="com.gojek.app" />
+    <package android:name="ovo.id" />
+    <package android:name="id.dana" />
+    <package android:name="com.shopeepay.id" />
+    <package android:name="com.shopee.id" />
+    <package android:name="com.bca" />
+    <package android:name="com.bca.mybca.omni.android" />
+    <package android:name="com.bcadigital.blu" />
+    <package android:name="id.co.bri.brimo" />
+    <package android:name="id.bmri.livin" />
+    <package android:name="id.bni.wondr" />
+    <package android:name="com.jago.digitalBanking" />
+    <package android:name="id.co.bankbkemobile.digitalbank" />
+    <package android:name="com.btpn.dc" />
+    <package android:name="com.bsm.activity2" />
+    <package android:name="co.id.bankbsi.superapp" />
+    <package android:name="com.bnc.finance" />
+    <package android:name="net.myinfosys.PermataMobileX" />
+    <package android:name="id.co.cimbniaga.mobile.android" />
+    <package android:name="id.co.btn.mobilebanking.android" />
+    <package android:name="com.alloapp.yump" />
+    <package android:name="id.flip" />
+  </queries>
   <application>
     <service
       android:name=".BankListener"

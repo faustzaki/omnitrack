@@ -3,12 +3,11 @@ import { View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useTheme } from '../../constants/theme';
 import type { BankDraft } from '../../lib/bankNotif';
-import { localDate } from '../../lib/format';
+import { localDate, rupiah } from '../../lib/format';
 import { tr, trName } from '../../lib/i18n';
 import { dataChanged, toast } from '../../lib/toast';
-import { dismissDrafts, saveDrafts, useCapture, walletFor } from '../../services/autoCapture';
+import { canSave, dismissDrafts, saveDrafts, useCapture, walletFor } from '../../services/autoCapture';
 import type { Finance } from '../../services/financeData';
-import { deleteTransaction } from '../../services/localDb';
 import { flushToSupabase } from '../../services/syncQueue';
 import { Amount, Button, Card, Press, Row, Sheet, T } from '../ui';
 import { ChevronRight, Flash } from '../ui/icons';
@@ -26,14 +25,15 @@ export function DetectedCard({ data }: { data: Finance }) {
   }, [drafts.length]);
 
   if (drafts.length === 0) return null;
+  const savable = drafts.filter((d) => canSave(d, data.wallets));
 
   const save = async (list: BankDraft[]) => {
     if (busy) return;
     setBusy(true);
     try {
-      const ids = await saveDrafts(list, data.wallets);
-      toast.saved(ids.length > 1 ? tr('{0} transaksi tersimpan.', ids.length) : tr('Transaksi berhasil tersimpan.'), async () => {
-        for (const id of ids) await deleteTransaction(id);
+      const undos = await saveDrafts(list, data.wallets);
+      toast.saved(undos.length > 1 ? tr('{0} transaksi tersimpan.', undos.length) : tr('Transaksi berhasil tersimpan.'), async () => {
+        for (const undo of undos) await undo();
       });
       flushToSupabase();
     } catch (error) {
@@ -66,19 +66,20 @@ export function DetectedCard({ data }: { data: Finance }) {
               <Row>
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <T bold numberOfLines={1}>{d.note}</T>
-                  <T muted size={12} numberOfLines={1}>{d.app} · {trName(d.category)} · {trName(wallet?.name ?? 'Tunai')} · {localDate(new Date(d.time))}</T>
+                  <T muted size={12} numberOfLines={1}>{d.type === 'transfer' ? tr('Pindah dana') : `${d.app} · ${trName(d.category)} · ${trName(wallet?.name ?? 'Tunai')}`} · {localDate(new Date(d.time))}</T>
                 </View>
-                <Amount value={d.amount} up={d.type === 'income'} sign />
+                {d.type === 'transfer' ? <T bold>{rupiah(d.amount)}</T> : <Amount value={d.amount} up={d.type === 'income'} sign />}
               </Row>
+              {!canSave(d, data.wallets) && <T size={12} color={c.amber}>{tr('Buat dulu dompet {0} dan {1} di menu Dompet.', d.wallet, d.to!.wallet)}</T>}
               <Row style={{ gap: 8 }}>
-                <Button label={tr('Simpan')} disabled={busy} style={{ flex: 1 }} onPress={() => save([d])} />
-                <Button label={tr('Ubah')} variant="outline" disabled={busy} style={{ flex: 1 }} onPress={() => { setOpen(false); router.navigate({ pathname: '/finance/transaction', params: { detected: d.id } }); }} />
+                <Button label={tr('Simpan')} disabled={busy || !canSave(d, data.wallets)} style={{ flex: 1 }} onPress={() => save([d])} />
+                {d.type !== 'transfer' && <Button label={tr('Ubah')} variant="outline" disabled={busy} style={{ flex: 1 }} onPress={() => { setOpen(false); router.navigate({ pathname: '/finance/transaction', params: { detected: d.id } }); }} />}
                 <Button label={tr('Abaikan')} variant="outline" disabled={busy} style={{ flex: 1 }} onPress={() => dismissDrafts([d])} />
               </Row>
             </View>
           );
         })}
-        {drafts.length > 1 && <Button label={tr('Simpan semua')} disabled={busy} onPress={() => save(drafts)} />}
+        {savable.length > 1 && <Button label={tr('Simpan semua')} disabled={busy} onPress={() => save(savable)} />}
       </Sheet>
     </>
   );

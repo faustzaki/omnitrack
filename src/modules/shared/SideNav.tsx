@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { usePathname, useRouter } from 'expo-router';
-import { ChartColumn, Home, List, PiggyBank, Repeat, Settings, Chat, Target, Wallet, Plus } from '../ui/icons';
+import { ChartColumn, Heart, Home, List, PiggyBank, Repeat, Settings, Chat, Target, Wallet, Plus } from '../ui/icons';
 import { round, useTheme } from '../../constants/theme';
 import { Press } from '../ui/motion';
 import { Logo } from '../ui/Logo';
@@ -19,6 +19,7 @@ const MANAGE = [
   { label: 'Budget', icon: Target, path: '/finance/budget' },
   { label: 'Tabungan', icon: PiggyBank, path: '/finance/saving' },
   { label: 'Rutin', icon: Repeat, path: '/finance/recurring' },
+  { label: 'Wishlist', icon: Heart, path: '/finance/wishlist' },
   { label: 'Pengaturan', icon: Settings, path: '/settings' },
 ] as const;
 

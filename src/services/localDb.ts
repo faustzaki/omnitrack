@@ -203,7 +203,17 @@ export async function initDB(): Promise<void> {
         note TEXT, wallet_id TEXT, frequency TEXT NOT NULL,
         next_date TEXT NOT NULL, anchor_day INTEGER NOT NULL, ${sync}
       );
+      CREATE TABLE IF NOT EXISTS wishlist (
+        id TEXT PRIMARY KEY NOT NULL, user_id TEXT NOT NULL,
+        title TEXT NOT NULL, url TEXT, price REAL NOT NULL DEFAULT 0, old_price REAL,
+        image TEXT, note TEXT, checked_at TEXT, bought INTEGER NOT NULL DEFAULT 0, ${sync}
+      );
     `);
+    // Kolom yang ditambahkan di versi 1.7.
+    for (const [table, column] of [['wallets', 'invest INTEGER'], ['recurring', 'days TEXT'], ['recurring', 'to_wallet_id TEXT'], ['recurring', 'fee REAL'], ['recurring', 'auto INTEGER']] as const) {
+      const columns = await db.getAllAsync<{ name: string }>(`PRAGMA table_info(${table})`);
+      if (!columns.some((c) => c.name === column.split(' ')[0])) await db.execAsync(`ALTER TABLE ${table} ADD COLUMN ${column};`);
+    }
   } catch (error: unknown) {
     const message =
       error instanceof Error ? error.message : 'Unknown initDB error';
@@ -748,6 +758,7 @@ export async function clearAllData(): Promise<void> {
       DELETE FROM transfers;
       DELETE FROM budgets;
       DELETE FROM recurring;
+      DELETE FROM wishlist;
       DELETE FROM saving_records;
       DELETE FROM saving_goals;
       DELETE FROM chat_history;
@@ -765,7 +776,7 @@ export async function clearAllData(): Promise<void> {
 // ────────────────────────────────────────────────────────────
 // Helper generik untuk tabel dompet / transfer / budget / berulang
 // ────────────────────────────────────────────────────────────
-type SimpleTable = 'wallets' | 'transfers' | 'budgets' | 'recurring';
+type SimpleTable = 'wallets' | 'transfers' | 'budgets' | 'recurring' | 'wishlist';
 
 /** Insert atau timpa satu baris, lalu tandai untuk disinkronkan. */
 export async function saveRow(table: SimpleTable | 'transactions' | 'grab_logs' | 'saving_goals' | 'saving_records', row: Record<string, string | number | null>): Promise<void> {
