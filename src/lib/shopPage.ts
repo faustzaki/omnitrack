@@ -64,7 +64,8 @@ export function parseShopPage(html: string): ShopPage | null {
   // Grup varian sering ditulis lebih dulu tanpa harga.
   const product = found.find(offerPrice) ?? found[0];
   const currency = (meta['product:price:currency'] ?? meta['og:price:currency'] ?? meta.pricecurrency ?? 'IDR').toUpperCase();
-  const metaPrice = currency === 'IDR' ? toPrice(meta['product:price:amount'] ?? meta['og:price:amount'] ?? meta.price) : 0;
+  // Tokopedia kadang menulis mata uangnya "Rp".
+  const metaPrice = currency === 'IDR' || currency === 'RP' ? toPrice(meta['product:price:amount'] ?? meta['og:price:amount'] ?? meta.price) : 0;
   const price = (product && offerPrice(product)) || metaPrice;
   if (!product && !price && !/product/.test(meta['og:type'] ?? '')) return null;
 
