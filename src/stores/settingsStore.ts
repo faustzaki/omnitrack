@@ -29,6 +29,10 @@ interface SettingsState {
   /** Draf dari notifikasi bank langsung disimpan kalau dompetnya sudah ada. */
   autoSave: boolean;
   autoAdvice: boolean;
+  /** Tanggal terakhir saldo tiap dompet dicocokkan dengan aplikasi aslinya. */
+  walletChecked: Record<string, string>;
+  /** Biaya admin terakhir per pasangan dompet "asal>tujuan". */
+  transferFees: Record<string, number>;
   dailyTarget: number;
   grabTarget: number;
   hapticEnabled: boolean;
@@ -48,6 +52,8 @@ interface SettingsState {
   setAppLock: (enabled: boolean) => void;
   setAutoCapture: (enabled: boolean) => void;
   setAutoSave: (enabled: boolean) => void;
+  markChecked: (wallet: string, date: string) => void;
+  rememberFee: (from: string, to: string, fee: number) => void;
   setAutoAdvice: (enabled: boolean) => void;
   setDailyTarget: (target: number) => void;
   setGrabTarget: (target: number) => void;
@@ -110,6 +116,8 @@ export const useSettingsStore = create<SettingsState>()(
       autoCapture: false,
       autoSave: false,
       autoAdvice: true,
+      walletChecked: {},
+      transferFees: {},
       dailyTarget: 100000,
       grabTarget: 150000,
       hapticEnabled: true,
@@ -131,6 +139,9 @@ export const useSettingsStore = create<SettingsState>()(
       setAutoCapture: (autoCapture) => set({ autoCapture }),
       setAutoSave: (autoSave) => set({ autoSave }),
       setAutoAdvice: (autoAdvice) => set({ autoAdvice }),
+      markChecked: (wallet, date) => set((s) => ({ walletChecked: { ...s.walletChecked, [wallet]: date } })),
+      // Hanya beberapa pasangan terakhir, karena SecureStore hanya muat data kecil.
+      rememberFee: (from, to, fee) => set((s) => ({ transferFees: Object.fromEntries([[`${from}>${to}`, fee], ...Object.entries(s.transferFees).filter(([k]) => k !== `${from}>${to}`)].slice(0, 12)) })),
       setDailyTarget: (dailyTarget) => set({ dailyTarget }),
       setGrabTarget: (grabTarget) => set({ grabTarget }),
       setHapticEnabled: (hapticEnabled) => set({ hapticEnabled }),

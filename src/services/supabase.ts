@@ -4,8 +4,10 @@ import { create } from 'zustand';
 import { readSecret, writeSecret } from '../lib/secret';
 import { tr } from '../lib/i18n';
 
-// Database cloud bersifat pilihan. Alamat dan kuncinya diisi pengguna di Pengaturan, bukan
-// ditanam di APK, karena APK-nya bisa diunduh siapa saja.
+// Database cloud bersifat pilihan. APK rilis membawa alamat dan kunci publik (anon/publishable)
+// proyek pemiliknya; data tetap terkunci per akun oleh aturan RLS di supabase/schema.sql.
+// Pengguna lain bisa mengganti dengan proyeknya sendiri di Pengaturan. Kunci rahasia dan key
+// Gemini tidak pernah ditanam, karena APK-nya bisa diunduh siapa saja.
 
 const ENV = { url: process.env.EXPO_PUBLIC_SUPABASE_URL || '', key: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || '' };
 

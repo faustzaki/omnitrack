@@ -2,6 +2,7 @@
 # Membuat APK rilis dari commit terakhir. Jalankan dari Git Bash: bash scripts/build-apk.sh
 # Untuk emulator: ARCHS=x86_64 bash scripts/build-apk.sh (hasilnya berakhiran -uji, jangan dirilis).
 # Memakai salinan bersih tanpa .env supaya API key tidak ikut ke APK yang dibagikan publik.
+# Pengecualian: alamat dan kunci publik Supabase, yang memang dibuat untuk dibawa aplikasi.
 set -euo pipefail
 
 SRC="$(git rev-parse --show-toplevel)"
@@ -23,7 +24,23 @@ if [ -z "${REUSE:-}" ]; then
   CI=1 npx expo prebuild --platform android --clean --no-install
 fi
 
+# Hanya dua nilai ini yang diteruskan dari .env. Kunci rahasia ditolak, dan key Gemini tidak pernah ikut.
+unset EXPO_PUBLIC_GEMINI_API_KEY EXPO_PUBLIC_SUPABASE_URL EXPO_PUBLIC_SUPABASE_ANON_KEY
+if [ -f "$SRC/.env" ]; then
+  env_value() { sed -n "s/^$1=//p" "$SRC/.env" | tail -n 1 | tr -d '\r"\047'; }
+  export EXPO_PUBLIC_SUPABASE_URL="$(env_value EXPO_PUBLIC_SUPABASE_URL)"
+  export EXPO_PUBLIC_SUPABASE_ANON_KEY="$(env_value EXPO_PUBLIC_SUPABASE_ANON_KEY)"
+  node -e '
+    const k = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
+    let role = k.startsWith("sb_publishable_") ? "anon" : "";
+    try { role ||= JSON.parse(Buffer.from(k.split(".")[1], "base64url")).role; } catch {}
+    if (k && role !== "anon") { console.error("Kunci Supabase di .env bukan kunci publik (anon/publishable)."); process.exit(1); }
+  '
+fi
+
 cd android
+# Bundel JS dibuat ulang supaya nilai di atas tidak diambil dari sisa build sebelumnya.
+rm -rf app/build/generated/assets/createBundleReleaseJsAndAssets
 # Gradle tidak sadar kalau ada gambar baru; tanpa ini gambar itu tidak muncul di aplikasi.
 rm -rf app/build/generated/assets/createReleaseUpdatesResources
 export CMAKE_BUILD_PARALLEL_LEVEL=3               # hemat memori di laptop 16 GB

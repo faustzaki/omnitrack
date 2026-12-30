@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
+import android.service.notification.NotificationListenerService
 import android.speech.RecognizerIntent
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.exception.Exceptions
@@ -51,6 +52,15 @@ class OmniNativeModule : Module() {
     }
 
     Function("setWatchedApps") { apps: List<String> -> Store.setWatchedApps(context, apps) }
+
+    // Sebagian HP mematikan pembaca notifikasi di latar belakang; ini menyambungkannya lagi.
+    Function("reconnectListener") {
+      NotificationListenerService.requestRebind(ComponentName(context, BankListener::class.java))
+    }
+
+    Function("setNotifyRules") { json: String -> Store.setRules(context, json) }
+
+    Function("readRecent") { Store.recent(context).toString() }
 
     Function("readCaptured") { Store.captured(context).toString() }
 

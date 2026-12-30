@@ -2,14 +2,16 @@ import React, { useState } from 'react';
 import { useLocalSearchParams } from 'expo-router';
 import { confirm } from '../../../src/lib/confirm';
 import { Pressable, View } from 'react-native';
-import { Button, Card, Chips, Empty, MoneyInput, Progress, Row, Screen, Sheet, T, toOptions } from '../../../src/modules/ui';
+import { Button, Card, Empty, MoneyInput, Progress, Row, Screen, Sheet, T } from '../../../src/modules/ui';
 import { TradeDown } from '../../../src/modules/ui/icons';
 import { useTheme } from '../../../src/constants/theme';
 import { useFinance } from '../../../src/services/financeData';
 import { removeRow, saveRow } from '../../../src/services/localDb';
 import { flushToSupabase } from '../../../src/services/syncQueue';
 import { monthKey, monthSummary } from '../../../src/lib/finance';
-import { EXPENSE_CATEGORIES, rupiah } from '../../../src/lib/format';
+import { rupiah } from '../../../src/lib/format';
+import { categoriesFor, resolveCategory } from '../../../src/lib/categories';
+import { CategoryPicker } from '../../../src/modules/shared/CategoryPicker';
 import { toast } from '../../../src/lib/toast';
 import { tr, trName } from '../../../src/lib/i18n';
 
@@ -17,9 +19,10 @@ export default function BudgetScreen() {
   const c = useTheme();
   const { focus } = useLocalSearchParams<{ focus?: string }>();
   const { data, reload } = useFinance();
-  const [editing, setEditing] = useState<{ category: string; amount: number } | null>(null);
+  const [editing, setEditing] = useState<{ category: string; custom?: string; amount: number } | null>(null);
   const spent = monthSummary(data?.txs ?? [], monthKey(new Date())).byCategory;
   const existing = data?.budgets.find((b) => b.category === editing?.category);
+  const categories = categoriesFor('expense', [...(data?.txs ?? []), ...(data?.budgets ?? [])]);
 
   const done = async () => {
     setEditing(null);
@@ -54,13 +57,14 @@ export default function BudgetScreen() {
       <Sheet visible={!!editing} title={tr('Budget kategori')} onClose={() => setEditing(null)}>
         {editing && (
           <>
-            <Chips options={toOptions(EXPENSE_CATEGORIES)} value={editing.category} onChange={(category) => setEditing({ category, amount: data?.budgets.find((b) => b.category === category)?.amount ?? editing.amount })} />
+            <CategoryPicker options={categories} value={editing.category} onChange={(category) => setEditing({ category, amount: data?.budgets.find((b) => b.category === category)?.amount ?? editing.amount })} custom={editing.custom} onCustom={(custom) => setEditing({ ...editing, custom })} />
             <MoneyInput label={tr('Batas per bulan (Rp)')} value={editing.amount} onChange={(amount) => setEditing({ ...editing, amount })} />
             <Button label={tr('Simpan')} disabled={editing.amount <= 0} onPress={async () => {
-              const id = `budget-${editing.category}`;
+              const category = resolveCategory(editing.category, editing.custom ?? '', categories);
+              const id = `budget-${category}`;
               const before = data?.budgets.find((b) => b.id === id);
-              await saveRow('budgets', { id, category: editing.category, amount: editing.amount });
-              toast.saved(tr('Budget {0} berhasil tersimpan.', editing.category), () =>
+              await saveRow('budgets', { id, category, amount: editing.amount });
+              toast.saved(tr('Budget {0} berhasil tersimpan.', category), () =>
                 before ? saveRow('budgets', { id, category: before.category, amount: before.amount }) : removeRow('budgets', id),
               );
               done();

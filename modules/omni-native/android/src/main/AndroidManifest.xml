@@ -7,6 +7,8 @@
     <package android:name="id.dana" />
     <package android:name="com.shopeepay.id" />
     <package android:name="com.shopee.id" />
+    <package android:name="com.telkom.mwallet" />
+    <package android:name="src.com.bni" />
     <package android:name="com.bca" />
     <package android:name="com.bca.mybca.omni.android" />
     <package android:name="com.bcadigital.blu" />

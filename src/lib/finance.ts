@@ -1,6 +1,7 @@
 // Logika keuangan murni (tanpa React / database) supaya mudah dites.
 import { localDate, parseDate, rupiah } from './format';
 import type { Recurring, Transaction, Transfer, Wallet } from '../types';
+import { ADJUSTMENT } from './categories';
 import { english, tr } from './i18n';
 
 export const DEFAULT_WALLET_ID = 'cash';
@@ -91,6 +92,25 @@ export function scheduleLabel(r: Schedule): string {
   return tr('Setiap hari {0}', [...days].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map((n) => tr(WEEKDAYS[n]!)).join(', '));
 }
 
+/** Perkiraan sebulan dari semua jadwal; jadwal mingguan dihitung 52 minggu setahun. */
+export function monthlyRecurring(list: (Schedule & Pick<Recurring, 'type' | 'amount' | 'fee'>)[], now = new Date()) {
+  const out = { income: 0, expense: 0, moved: 0, due: 0 };
+  const end = localDate(new Date(now.getFullYear(), now.getMonth() + 1, 0));
+  for (const r of list) {
+    const times = dueDays(r).length * (r.frequency === 'weekly' ? 52 / 12 : 1);
+    if (r.type === 'income') out.income += r.amount * times;
+    else if (r.type === 'expense') out.expense += r.amount * times;
+    else {
+      out.moved += r.amount * times;
+      out.expense += (r.fee ?? 0) * times;
+    }
+    // Tagihan yang belum dibayar sampai akhir bulan, termasuk yang sudah telat.
+    if (r.type !== 'expense') continue;
+    for (let at: Schedule = r; at.next_date <= end; at = { ...at, next_date: nextDate(at) }) out.due += r.amount;
+  }
+  return { income: Math.round(out.income), expense: Math.round(out.expense), moved: Math.round(out.moved), due: out.due };
+}
+
 export interface SafeToSpend {
   /** Jatah untuk hari ini, sebelum dikurangi belanja hari ini. */
   perDay: number;
@@ -113,7 +133,7 @@ export interface SafeToSpend {
 /** Uang yang boleh dipakai hari ini tanpa mengganggu tagihan dan target tabungan. */
 export function safeToSpend(input: {
   balance: number;
-  txs: Pick<Transaction, 'type' | 'amount' | 'date'>[];
+  txs: (Pick<Transaction, 'type' | 'amount' | 'date'> & { category?: string })[];
   recurring: (Schedule & Pick<Recurring, 'type' | 'amount' | 'wallet_id' | 'to_wallet_id' | 'fee'>)[];
   goals: { target_amount: number; current_amount: number; target_date: string | null }[];
   wallets?: Pick<Wallet, 'id' | 'invest'>[];
@@ -147,7 +167,7 @@ export function safeToSpend(input: {
     savings += rest * Math.min(1, days / Math.max(1, daysTo(g.target_date) + 1));
   }
 
-  const spentToday = txs.filter((t) => t.type === 'expense' && t.date === today).reduce((n, t) => n + t.amount, 0);
+  const spentToday = txs.filter((t) => t.type === 'expense' && t.date === today && t.category !== ADJUSTMENT).reduce((n, t) => n + t.amount, 0);
   const money = balance - invested + spentToday;
   // Dibulatkan ke bawah ke ratusan supaya angkanya enak dipakai.
   const perDay = Math.max(0, Math.floor((money - bills - savings) / days / 100) * 100);
@@ -158,6 +178,8 @@ export interface Insight {
   id: string;
   title: string;
   body: string;
+  /** Penjelasan lebih panjang untuk pop up. */
+  detail?: string;
 }
 
 /** Pola belanja yang tidak biasa. Pengingat (tagihan, budget, batas harian) ada di lonceng, bukan di sini. */
@@ -165,7 +187,8 @@ export function findAnomalies(txs: Transaction[], now = new Date()): Insight[] {
   const out: Insight[] = [];
   const today = localDate(now);
   const ago = (n: number) => localDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() - n));
-  const expenses = txs.filter((t) => t.type === 'expense' && t.date <= today);
+  const real = txs.filter((t) => t.category !== ADJUSTMENT);
+  const expenses = real.filter((t) => t.type === 'expense' && t.date <= today);
 
   // Satu transaksi seminggu terakhir yang jauh di atas kebiasaan kategorinya.
   const big = expenses
@@ -181,8 +204,8 @@ export function findAnomalies(txs: Transaction[], now = new Date()): Insight[] {
   }
 
   // Dibandingkan dengan periode yang sama bulan lalu (tanggal 1 sampai hari ini).
-  const cur = monthSummary(txs, monthKey(now));
-  const prev = monthSummary(txs.filter((t) => Number(t.date.slice(8, 10)) <= now.getDate()), monthKey(shiftMonth(now, -1)));
+  const cur = monthSummary(real, monthKey(now));
+  const prev = monthSummary(real.filter((t) => Number(t.date.slice(8, 10)) <= now.getDate()), monthKey(shiftMonth(now, -1)));
   const spike = Object.entries(cur.byCategory)
     .map(([c, v]) => ({ c, v, before: prev.byCategory[c] ?? 0 }))
     .filter((x) => x.before > 0 && x.v >= x.before * 1.3 && x.v - x.before >= 50000)

@@ -11,6 +11,8 @@ export const BANK_APPS: Record<string, BankApp> = {
   'id.dana': { app: 'DANA', wallet: 'DANA' },
   'com.shopeepay.id': { app: 'ShopeePay', wallet: 'ShopeePay' },
   'com.shopee.id': { app: 'Shopee', wallet: 'ShopeePay' },
+  'com.telkom.mwallet': { app: 'LinkAja', wallet: 'LinkAja' },
+  'src.com.bni': { app: 'BNI Mobile', wallet: 'BNI' },
   'com.bca': { app: 'BCA mobile', wallet: 'BCA' },
   'com.bca.mybca.omni.android': { app: 'myBCA', wallet: 'BCA' },
   'com.bcadigital.blu': { app: 'blu', wallet: 'blu' },
@@ -43,15 +45,21 @@ function toAmount(raw: string): number {
   return Number(s.replace(/\D/g, '')) || 0;
 }
 
-const FAILED = /\b(gagal|dibatalkan|batal|ditolak|kedaluwarsa|kadaluarsa|failed|declined|cancelled|expired)\b/;
+const FAILED = /\b(gagal|dibatalkan|batal|ditolak|kedaluwarsa|kadaluarsa|failed|declined|cancelled|expired|(gak|ga|tidak) (bisa|dapat) (bayar|diproses|dilakukan)|saldo(nya|mu)? (kamu |anda )?(kurang|tidak (cukup|mencukupi)))\b/;
 const PENDING = /(menunggu|segera (bayar|lakukan)|jatuh tempo|selesaikan pembayaran|akan (didebet|dipotong)|belum (dibayar|bayar)|tagihan(mu)? (sudah|telah) (terbit|tersedia)|minta(n)? (uang|transfer|pembayaran)|meminta)/;
 const PROMO = /(promo|diskon|voucher|hingga rp|s\.?\/?d\.? rp|mulai (dari )?rp|menangkan|kesempatan|gratis ongkir|yuk\b|limit (kamu|anda)|pinjaman|paylater .*(aktif|tersedia))/;
 const SECRET = /\b(otp|kode verifikasi|verification code)\b/;
 // Isi saldo hanya memindahkan uang sendiri, jadi mencatatnya akan menghitung dua kali.
-const TOP_UP = /\b(top[ -]?up|isi (ulang )?saldo)\b/;
+const TOP_UP = /\b(top[ -]?up|isi (ulang )?saldo|pengisian saldo)\b/;
 const GAME = /\b(diamond|game|voucher|mobile legends|pulsa|paket data|token listrik)\b/;
-const OUTGOING = /(\btransfer\b[^\n]*\bke\b(?! rekening (kamu|anda|mu))|\b(membayar|pembayaran|bayar|dibayar|mengirim|terkirim|kirim uang|pembelian|belanja|debit|didebet|uang keluar|dana keluar|tarik tunai|penarikan|qris|payment|paid|sent|purchase|spent|withdrawal)\b)/;
-const INCOMING = /(\b(menerima|uang masuk|dana masuk|transfer masuk|transaksi masuk|refund|pengembalian dana|received|credited)\b|\b(terima|diterima|dapat|transfer|kiriman)\b[^\n]*\b(dari|from)\b|masuk ke (rekening|saldo))/;
+const OUTGOING = /(\btransfer\b[^\n]*\bke\b(?! rekening (kamu|anda|mu))|\btransfer(mu)? (berhasil|sukses)\b|\b(membayar|pembayaran|bayar|dibayar|mengirim(kan)?|dikirim(kan)?|pengiriman|terkirim|kirim|ditransfer|pembelian|belanja|debit|didebet|uang keluar|dana keluar|tarik tunai|penarikan|menarik (uang|saldo|tunai)|qris|payment|paid|sent|purchase|spent|withdrawal)\b)/;
+const INCOMING = /(\b(menerima|uang masuk|dana masuk|transfer masuk|transaksi masuk|refund|pengembalian dana|received|credited)\b|\b(terima|diterima|dapat|transfer|kiriman)\b[^\n]*\b(dari|from)\b|masuk ke (rekening|saldo|rek)|telah masuk|\btrsf dari\b|\bkredit\s+rp|\b(mengirim(i|kan)?|transfer) (kamu|anda)\b|\b(mengirim(kan)?|dikirim(kan)?|ditransfer(kan)?)\b[^\n]{0,40}\b(ke|kepada) (kamu|anda|rekening (kamu|anda))\b)/;
+// Pesan yang jelas menyebut sudah berhasil tetap dibaca walau diekori ajakan ("Yuk cek riwayatmu").
+const DONE = /\b(berhasil|sukses|successful(ly)?)\b/;
+// "Isi saldo Rp 50.000" adalah nominal transaksinya, bukan keterangan sisa saldo.
+const MOVED_BALANCE = /\b(isi|isi ulang|pengisian|menerima|terima) saldo\b/g;
+const NOT_AMOUNT = /(saldo|sisa|balance|biaya|admin|fee|cashback|limit|poin|points?|hingga|sampai dengan)[^\d\n]{0,25}$/;
+const AMOUNT = /(?:\brp|\bidr)\.?\s*(\d[\d.,]*)/;
 
 const STOP = '(?=\\s+(?:sebesar|senilai|sejumlah|berhasil|sukses|pada|tanggal|tgl|menggunakan|pakai|dengan|via|lewat|melalui|telah|sudah|rp|idr|using|with|on|has|was|successful)\\b|\\s*[.,;!(\\n]|\\s+\\d{1,2}[/:]|\\s*-\\s|$)';
 const nameAfter = (words: string) => new RegExp(`\\b(?:${words})\\s+(?!rp\\b|idr\\b|rekening (?:kamu|anda)|saldo)([\\p{L}\\d][^\\n]{1,60}?)${STOP}`, 'iu');
@@ -60,25 +68,44 @@ const FROM = nameAfter('dari|from|oleh|by');
 /** "dari ANI ke rekening anda": yang diambil hanya ANI. */
 const trimTarget = (name: string) => name.replace(/\s+(?:ke|to|masuk)\s.*$/i, '');
 
+/** Aturan yang sama untuk pembaca notifikasi native, dipakai selagi aplikasi tertutup. */
+export const notifyRules = (channel: string, title: string, body: string) => ({
+  apps: Object.fromEntries(Object.entries(BANK_APPS).map(([pkg, bank]) => [pkg, bank.app])),
+  never: [SECRET.source, FAILED.source, PENDING.source],
+  promo: [PROMO.source],
+  done: DONE.source,
+  moves: [INCOMING.source, OUTGOING.source, TOP_UP.source],
+  notAmount: NOT_AMOUNT.source,
+  movedBalance: MOVED_BALANCE.source,
+  amount: AMOUNT.source,
+  channel,
+  title,
+  body,
+});
+
 /** Null kalau bukan transaksi yang sudah terjadi. */
 export function parseBankNotif(n: Captured): BankDraft | null {
   const bank = BANK_APPS[n.pkg];
   if (!bank) return null;
   const full = `${n.title}\n${n.text}`.replace(/[^\S\n]+/g, ' ').trim();
   const lower = full.toLowerCase();
-  if (SECRET.test(lower) || FAILED.test(lower) || PENDING.test(lower) || PROMO.test(lower)) return null;
+  if (SECRET.test(lower) || FAILED.test(lower) || PENDING.test(lower) || (PROMO.test(lower) && !DONE.test(lower))) return null;
   const topUp = TOP_UP.test(lower) && !GAME.test(lower);
 
   // Saldo, biaya, dan cashback di pesan yang sama bukan nominal transaksinya.
-  const amount = [...lower.matchAll(/(?:\brp|\bidr)\.?\s*(\d[\d.,]*)/g)]
-    .filter((m) => !/(saldo|sisa|balance|biaya|admin|fee|cashback|limit|poin|points?)[^\d\n]{0,25}$/.test(lower.slice(0, m.index)))
+  const amount = [...lower.matchAll(new RegExp(AMOUNT, 'g'))]
+    .filter((m) => !NOT_AMOUNT.test(lower.slice(0, m.index).replace(MOVED_BALANCE, '')))
     .map((m) => toAmount(m[1]!))[0];
   if (!amount || amount < 100) return null;
 
   // Isi saldo hanya berguna sebagai pasangan uang keluar dari akun lain; lihat toDrafts.
   if (topUp) return { ...bank, id: n.id, ids: [n.id], topUp, type: 'income', amount, note: bank.app, category: 'Pemasukan', time: n.time };
 
-  const type = INCOMING.test(lower) && !/\btransfer\b[^\n]*\bdari\b[^\n]*\bke\b(?! rekening (kamu|anda|mu))/.test(lower) ? 'income' : OUTGOING.test(lower) ? 'expense' : null;
+  // "Transfer dari rekeningmu ke BUDI" itu keluar, kecuali pesannya menyebut uangnya masuk.
+  const sent = /\btransfer\b[^\n]*\bdari\b[^\n]*\bke\b(?! rekening (kamu|anda|mu))/.test(lower) && !/\b(masuk|trsf dari)\b/.test(lower)
+    // Kabar bahwa kiriman kita sudah sampai tetap pengeluaran.
+    || /\b(rek|rekening) (tujuan|penerima)\b/.test(lower);
+  const type = INCOMING.test(lower) && !sent ? 'income' : OUTGOING.test(lower) ? 'expense' : null;
   if (!type) return null;
 
   const body = n.text.replace(/[^\S\n]+/g, ' ');

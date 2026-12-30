@@ -4,7 +4,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import * as Haptics from 'expo-haptics';
 import { Camera, Image as ImageIcon, Mic } from '../../../src/modules/ui/icons';
-import { Button, Card, Chips, Columns, DateField, Input, MoneyInput, Press, Row, Screen, Sheet, T, toOptions } from '../../../src/modules/ui';
+import { Button, Card, Chips, Columns, DateField, Input, MoneyInput, Press, Row, Screen, Sheet, T } from '../../../src/modules/ui';
 import { useTheme } from '../../../src/constants/theme';
 import { useFinance } from '../../../src/services/financeData';
 import { deleteTransaction, insertTransaction } from '../../../src/services/localDb';
@@ -12,15 +12,17 @@ import { walletOptions } from '../../../src/modules/ui/WalletBadge';
 import { flushToSupabase } from '../../../src/services/syncQueue';
 import { scanReceipt } from '../../../src/services/aiService';
 import { DEFAULT_WALLET_ID, parseQuickAdd } from '../../../src/lib/finance';
-import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, localDate, newId } from '../../../src/lib/format';
+import { localDate, newId } from '../../../src/lib/format';
+import { categoriesFor, resolveCategory } from '../../../src/lib/categories';
+import { CategoryPicker } from '../../../src/modules/shared/CategoryPicker';
 import { toast } from '../../../src/lib/toast';
 import { useCompact } from '../../../src/lib/layout';
 import { dismissDrafts, useCapture, walletFor } from '../../../src/services/autoCapture';
 import { native } from '../../../src/services/native';
 import { english, tr, trName } from '../../../src/lib/i18n';
 
-type Draft = { type: 'expense' | 'income'; amount: number; category: string; note: string; date: string; wallet: string };
-const empty = (): Draft => ({ type: 'expense', amount: 0, category: 'Makanan', note: '', date: localDate(), wallet: DEFAULT_WALLET_ID });
+type Draft = { type: 'expense' | 'income'; amount: number; category: string; custom: string; note: string; date: string; wallet: string };
+const empty = (): Draft => ({ type: 'expense', amount: 0, category: 'Makanan', custom: '', note: '', date: localDate(), wallet: DEFAULT_WALLET_ID });
 
 export default function AddTransaction() {
   const c = useTheme();
@@ -103,7 +105,7 @@ export default function AddTransaction() {
     const d = useCapture.getState().drafts.find((x) => x.id === detected);
     if (!d || d.type === 'transfer') return;
     setSource(d.id);
-    setDraft({ type: d.type, amount: d.amount, category: d.category, note: d.note, date: localDate(new Date(d.time)), wallet: walletFor(d, data.wallets) });
+    setDraft({ type: d.type, amount: d.amount, category: d.category, custom: '', note: d.note, date: localDate(new Date(d.time)), wallet: walletFor(d, data.wallets) });
   }, [detected, data, router]);
 
   // Drafnya sudah disimpan atau diabaikan dari beranda: isian yang tersisa akan tercatat dua kali.
@@ -134,7 +136,7 @@ export default function AddTransaction() {
     setSaving(true);
     try {
       const id = newId();
-      await insertTransaction({ id, user_id: 'default-user', type: draft.type, amount: draft.amount, category: draft.category, note: draft.note.trim() || null, date: draft.date, wallet_id: draft.wallet });
+      await insertTransaction({ id, user_id: 'default-user', type: draft.type, amount: draft.amount, category: resolveCategory(draft.category, draft.custom, categories), note: draft.note.trim() || null, date: draft.date, wallet_id: draft.wallet });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       toast.saved(tr('Transaksi berhasil tersimpan.'), () => deleteTransaction(id));
       const done = useCapture.getState().drafts.filter((d) => d.id === source);
@@ -150,7 +152,8 @@ export default function AddTransaction() {
     }
   };
 
-  const categories = draft.type === 'expense' ? EXPENSE_CATEGORIES : INCOME_CATEGORIES;
+  const categories = categoriesFor(draft.type, data?.txs);
+  const picker = <CategoryPicker options={categories} value={draft.category} onChange={(category) => set({ category })} custom={draft.custom} onCustom={(custom) => set({ custom })} />;
 
   const walletName = trName(data?.wallets.find((w) => w.id === draft.wallet)?.name ?? tr('Dompet'));
 
@@ -180,7 +183,7 @@ export default function AddTransaction() {
         <Card>
           <Chips options={[{ value: 'expense', label: tr('Pengeluaran') }, { value: 'income', label: tr('Pemasukan') }]} value={draft.type} onChange={(type) => set({ type, category: type === 'expense' ? 'Makanan' : 'Gaji' })} />
           <MoneyInput label={tr('Nominal (Rp)')} value={draft.amount} onChange={(amount) => set({ amount })} />
-          <Chips options={toOptions(categories)} value={draft.category} onChange={(category) => set({ category })} />
+          {picker}
           <Press accessibilityLabel={tr('Detail')} onPress={() => setPopup('detail')} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 40 }}>
             <T muted size={13} numberOfLines={1} style={{ flex: 1 }}>{walletName} · {draft.date}{draft.note ? ` · ${draft.note}` : ''}</T>
             <T bold size={13} color={c.primary}>{tr('Ubah')}</T>
@@ -240,7 +243,7 @@ export default function AddTransaction() {
         <Chips options={[{ value: 'expense', label: tr('Pengeluaran') }, { value: 'income', label: tr('Pemasukan') }]} value={draft.type} onChange={(type) => set({ type, category: type === 'expense' ? 'Makanan' : 'Gaji' })} />
         <MoneyInput label={tr('Nominal (Rp)')} value={draft.amount} onChange={(amount) => set({ amount })} />
         <T size={12} muted>{tr('Kategori')}</T>
-        <Chips options={toOptions(categories)} value={draft.category} onChange={(category) => set({ category })} />
+        {picker}
         <T size={12} muted>{tr('Dompet')}</T>
         <Chips options={walletOptions(data?.wallets ?? [])} value={draft.wallet} onChange={(wallet) => set({ wallet })} />
         <DateField label={tr('Tanggal')} value={draft.date} onChange={(date) => set({ date })} />

@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import { useRouter } from 'expo-router';
 import NetInfo from '@react-native-community/netinfo';
 import { ArrowDownLeft, ArrowUpRight, Camera, ChevronRight, Eye, EyeOff, Heart, PiggyBank, Repeat, Settings, Target, Wallet as WalletIcon, Idea } from '../../src/modules/ui/icons';
-import { Amount, Button, Card, Columns, Empty, Hero, Press, Row, Screen, Sheet, T } from '../../src/modules/ui';
+import { Amount, Button, Card, Columns, Empty, Hero, Press, Row, Screen, T } from '../../src/modules/ui';
 import { useTheme } from '../../src/constants/theme';
 import { useFinance } from '../../src/services/financeData';
 import { findAnomalies, monthKey, monthSummary, type Insight } from '../../src/lib/finance';
@@ -16,6 +16,8 @@ import { NotifBell } from '../../src/modules/shared/NotifBell';
 import { SafeToday } from '../../src/modules/shared/SafeToday';
 import { DetectedCard } from '../../src/modules/shared/DetectedCard';
 import { AiAdvice } from '../../src/modules/shared/AiAdvice';
+import { InsightSheet } from '../../src/modules/shared/InsightSheet';
+import { monthFacts } from '../../src/lib/insights';
 import { AiMark } from '../../src/modules/ui/Logo';
 import { syncWidget } from '../../src/services/widget';
 import { tr, trName } from '../../src/lib/i18n';
@@ -25,7 +27,7 @@ export default function Dashboard() {
   const router = useRouter();
   const { desktop } = useLayout();
   const compact = useCompact();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<string | null>(null); // id insight yang dibuka
   const { data } = useFinance();
   const { language, userName, autoAdvice, setHideBalance } = useSettingsStore();
   const { hidden, total, mask } = usePrivacy();
@@ -60,7 +62,8 @@ export default function Dashboard() {
   const month = monthSummary(data.txs, monthKey(now));
   const hide = (text: string) => mask(text, data.balance);
   // Pengamatan lokal hanya dipakai selagi belum ada insight dari AI.
-  const insights = advice.length ? [] : anomalies;
+  const facts = monthFacts(data.txs);
+  const insights = advice.length ? [] : anomalies.length ? anomalies : facts.slice(0, 2);
   const late = data.recurring.some((r) => r.next_date < localDate());
 
   const menu = [
@@ -85,10 +88,22 @@ export default function Dashboard() {
   const top = advice[0] ?? insights[0];
   const more = advice.length || insights.length;
   const insightRow = (i: Insight) => (
-    <View key={i.id} style={{ borderLeftWidth: 3, borderColor: c.amber, paddingLeft: 10 }}>
+    <Press key={i.id} accessibilityLabel={i.title} onPress={() => setOpen(i.id)} style={{ borderLeftWidth: 3, borderColor: c.amber, paddingLeft: 10 }}>
       <T bold size={13}>{i.title}</T>
       <T muted size={13}>{hide(i.body)}</T>
-    </View>
+    </Press>
+  );
+  const insightSheet = (
+    <InsightSheet
+      focus={open}
+      mask={hide}
+      onClose={() => setOpen(null)}
+      groups={[
+        { title: tr('Insight OmniAI'), list: advice, ai: true },
+        { title: tr('Yang tidak biasa'), list: anomalies },
+        { title: tr('Bulan ini'), list: facts },
+      ]}
+    />
   );
 
   if (compact) {
@@ -113,7 +128,7 @@ export default function Dashboard() {
         <DetectedCard data={data} />
 
         {top && (
-          <Press accessibilityLabel={tr('Lihat insight')} onPress={() => setOpen(true)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, borderRadius: c.radius, backgroundColor: c.card, borderWidth: c.borderWidth, borderColor: c.border, boxShadow: c.shadow }}>
+          <Press accessibilityLabel={tr('Lihat insight')} onPress={() => setOpen(top.id)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, borderRadius: c.radius, backgroundColor: c.card, borderWidth: c.borderWidth, borderColor: c.border, boxShadow: c.shadow }}>
             {advice.length ? <AiMark /> : <Idea size={18} color={c.amber} />}
             <T bold size={13} numberOfLines={1} style={{ flex: 1 }}>{hide(top.title)}</T>
             {more > 1 && <T muted size={12}>+{more - 1}</T>}
@@ -140,10 +155,7 @@ export default function Dashboard() {
           {data.txs.length === 0 && <Empty text={tr('Belum ada transaksi. Ketuk + untuk mencatat.')} />}
         </Card>
 
-        <Sheet visible={open} title={tr('Insight')} onClose={() => setOpen(false)}>
-          {insights.map(insightRow)}
-          <AiAdvice list={advice} mask={hide} />
-        </Sheet>
+        {insightSheet}
       </Screen>
     );
   }
@@ -212,7 +224,10 @@ export default function Dashboard() {
             </Row>
           )}
           {insights.map(insightRow)}
-          <AiAdvice list={advice} mask={hide} />
+          <AiAdvice list={advice} mask={hide} onOpen={setOpen} />
+          <Press hitSlop={8} onPress={() => setOpen(top.id)}>
+            <T size={13} bold color={c.primary}>{tr('Lihat semua insight')}</T>
+          </Press>
         </Card>
       )}
 
@@ -236,6 +251,7 @@ export default function Dashboard() {
       </Card>
         </>}
       />
+      {insightSheet}
     </Screen>
   );
 }

@@ -29,7 +29,7 @@ function stagger(node: React.ReactNode, offset = 0) {
   const inner = React.isValidElement<{ children?: React.ReactNode }>(node) && node.type === React.Fragment ? node.props.children : node;
   return React.Children.toArray(inner).map((child, i) => {
     // Sheet tidak punya tempat di layar; Columns dan Grid mengatur jedanya sendiri.
-    if (React.isValidElement(child) && (child.type === Sheet || child.type === Columns || child.type === Grid)) return child;
+    if (React.isValidElement(child) && (child.type === Sheet || child.type === Columns || child.type === Grid || (child.type as { overlay?: boolean }).overlay)) return child;
     return <Reveal key={React.isValidElement(child) ? child.key : i} index={i + offset}>{child}</Reveal>;
   });
 }
@@ -130,11 +130,11 @@ export function Hero({ children }: { children: React.ReactNode }) {
   );
 }
 
-type TProps = { children: React.ReactNode; size?: number; muted?: boolean; bold?: boolean; display?: boolean; title?: boolean; color?: string; style?: object; numberOfLines?: number };
-export function T({ children, size = 14, muted, bold, display, title, color, style, numberOfLines }: TProps) {
+type TProps = { children: React.ReactNode; size?: number; muted?: boolean; bold?: boolean; display?: boolean; title?: boolean; color?: string; style?: object; numberOfLines?: number; selectable?: boolean };
+export function T({ children, size = 14, muted, bold, display, title, color, style, numberOfLines, selectable }: TProps) {
   const c = useTheme();
   return (
-    <Text numberOfLines={numberOfLines} style={[{ color: color ?? (muted ? c.muted : c.text), fontSize: size, fontFamily: title ? c.font.title : display ? c.font.display : bold ? c.font.semibold : c.font.body, ...(display && { letterSpacing: size * -0.02 }) }, style]}>
+    <Text numberOfLines={numberOfLines} selectable={selectable} style={[{ color: color ?? (muted ? c.muted : c.text), fontSize: size, fontFamily: title ? c.font.title : display ? c.font.display : bold ? c.font.semibold : c.font.body, ...(display && { letterSpacing: size * -0.02 }) }, style]}>
       {children}
     </Text>
   );

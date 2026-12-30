@@ -1,10 +1,11 @@
 // Draf transaksi dari notifikasi bank. Disimpan setelah disetujui, atau langsung kalau pengguna menyalakan simpan otomatis.
 import { create } from 'zustand';
-import { BANK_APPS, PAIR_WINDOW, toDrafts, type BankApp, type BankDraft, type Captured } from '../lib/bankNotif';
+import { BANK_APPS, PAIR_WINDOW, toDrafts, notifyRules, parseBankNotif, type BankApp, type BankDraft, type Captured } from '../lib/bankNotif';
 import { DEFAULT_WALLET_ID } from '../lib/finance';
 import { localDate, newId } from '../lib/format';
 import { useSettingsStore } from '../stores/settingsStore';
 import type { Wallet } from '../types';
+import { tr } from '../lib/i18n';
 import { deleteTransaction, saveRow } from './localDb';
 import { saveTransfer, type Undo } from './recurring';
 import { native } from './native';
@@ -19,13 +20,25 @@ export function refreshCapture(): void {
   const on = useSettingsStore.getState().autoCapture;
   // Daftar aplikasi dikirim ulang tiap kali supaya ikut pembaruan aplikasi.
   native.setWatchedApps(on ? Object.keys(BANK_APPS) : []);
+  native.setNotifyRules(JSON.stringify(notifyRules(tr('Transaksi terdeteksi'), tr('Transaksi {0} terdeteksi', '{app}'), tr('{0} · ketuk untuk mencatatnya di OmniTrack.', 'Rp {amount}'))));
   const captured = JSON.parse(native.readCaptured()) as Captured[];
   const drafts = toDrafts(captured);
   // Yang ternyata bukan transaksi (promo, tagihan) langsung dibuang.
   const keep = new Set(drafts.flatMap((d) => d.ids));
   const drop = captured.filter((n) => !keep.has(n.id) && Date.now() - n.time > PAIR_WINDOW).map((n) => n.id);
   if (drop.length) native.removeCaptured(drop);
-  useCapture.setState({ drafts, allowed: native.hasNotificationAccess() });
+  const allowed = native.hasNotificationAccess();
+  if (on && allowed) native.reconnectListener();
+  useCapture.setState({ drafts, allowed });
+}
+
+export type Seen = { app: string; title: string; text: string; time: number; read: boolean };
+
+/** Notifikasi terakhir dari bank dan e-wallet, terbaru dulu, beserta apakah terbaca sebagai transaksi. */
+export function recentNotifs(): Seen[] {
+  if (!native) return [];
+  const list = JSON.parse(native.readRecent()) as Omit<Captured, 'id'>[];
+  return list.reverse().map((n) => ({ app: BANK_APPS[n.pkg]?.app ?? n.pkg, title: n.title, text: n.text, time: n.time, read: !!parseBankNotif({ ...n, id: '' }) }));
 }
 
 export function dismissDrafts(drafts: BankDraft[]): void {

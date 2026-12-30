@@ -2,7 +2,7 @@ import * as SecureStore from 'expo-secure-store';
 import { generateAdvice } from './aiService';
 import type { Insight } from '../lib/finance';
 
-const KEY = 'daily-insight';
+const KEY = 'daily-insight-v2';
 const inFlight: Record<string, Promise<Insight[]>> = {};
 
 async function read(): Promise<{ signature: string; list: Insight[] } | null> {

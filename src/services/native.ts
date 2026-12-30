@@ -5,6 +5,9 @@ type OmniNative = {
   openNotificationAccess(): void;
   installedApps(apps: string[]): string[];
   setWatchedApps(apps: string[]): void;
+  reconnectListener(): void;
+  setNotifyRules(json: string): void;
+  readRecent(): string;
   readCaptured(): string;
   removeCaptured(ids: string[]): void;
   setWidget(json: string): void;

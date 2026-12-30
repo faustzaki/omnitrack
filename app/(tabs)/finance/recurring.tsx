@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useLocalSearchParams } from 'expo-router';
 import { View } from 'react-native';
-import { Amount, Button, Card, Chips, Empty, Grid, Input, MoneyInput, Press, Row, Screen, Sheet, T, Toggle, toOptions } from '../../../src/modules/ui';
+import { Amount, Button, Card, Chips, Empty, Grid, Input, MoneyInput, Press, Row, Screen, Sheet, T, Toggle } from '../../../src/modules/ui';
 import { useTheme } from '../../../src/constants/theme';
 import { loadFinance, useFinance } from '../../../src/services/financeData';
 import { removeRow, saveRow } from '../../../src/services/localDb';
@@ -9,7 +9,10 @@ import { recordRecurring, transferHint } from '../../../src/services/recurring';
 import { flushToSupabase } from '../../../src/services/syncQueue';
 import { syncRecurringReminders } from '../../../src/services/notificationService';
 import { DEFAULT_WALLET_ID, daysLate, dueDays, firstDue, scheduleLabel, WEEKDAYS } from '../../../src/lib/finance';
-import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, localDate, newId, parseDate, rupiah } from '../../../src/lib/format';
+import { localDate, newId, parseDate, rupiah } from '../../../src/lib/format';
+import { categoriesFor, resolveCategory } from '../../../src/lib/categories';
+import { CategoryPicker } from '../../../src/modules/shared/CategoryPicker';
+import { RoutineOverview } from '../../../src/modules/shared/RoutineOverview';
 import { confirm } from '../../../src/lib/confirm';
 import { toast } from '../../../src/lib/toast';
 import type { Recurring } from '../../../src/types';
@@ -19,13 +22,11 @@ import { tr, trName } from '../../../src/lib/i18n';
 type Kind = Recurring['type'];
 type Draft = { id: string | null; type: Kind; amount: number; category: string; note: string; frequency: Recurring['frequency']; days: number[]; wallet: string; to: string; fee: number; auto: boolean; custom: string };
 
-const categories = (type: Kind): readonly string[] => (type === 'income' ? [...INCOME_CATEGORIES, 'Lainnya'] : EXPENSE_CATEGORIES);
 const firstCategory = { expense: 'Tagihan', income: 'Gaji', transfer: 'Transfer' };
 const dayOf = (frequency: Draft['frequency'], date: string) => (frequency === 'weekly' ? parseDate(date).getDay() : parseDate(date).getDate());
 const empty = (type: Kind): Draft => ({ id: null, type, amount: 0, category: firstCategory[type], note: '', frequency: 'monthly', days: [new Date().getDate()], wallet: DEFAULT_WALLET_ID, to: '', fee: 0, auto: false, custom: '' });
 const fromRow = (r: Recurring): Draft => {
-  const known = r.type === 'transfer' || categories(r.type).includes(r.category);
-  return { id: r.id, type: r.type, amount: r.amount, category: known ? r.category : 'Lainnya', custom: known ? '' : r.category, note: r.note ?? '', frequency: r.frequency, days: dueDays(r), wallet: r.wallet_id ?? DEFAULT_WALLET_ID, to: r.to_wallet_id ?? '', fee: r.fee ?? 0, auto: !!r.auto };
+  return { id: r.id, type: r.type, amount: r.amount, category: r.category, custom: '', note: r.note ?? '', frequency: r.frequency, days: dueDays(r), wallet: r.wallet_id ?? DEFAULT_WALLET_ID, to: r.to_wallet_id ?? '', fee: r.fee ?? 0, auto: !!r.auto };
 };
 
 export default function RecurringScreen() {
@@ -48,6 +49,7 @@ export default function RecurringScreen() {
   }, [focus, focused]);
 
   const wallets = data?.wallets ?? [];
+  const categories = (type: Kind) => categoriesFor(type === 'income' ? 'income' : 'expense', [...(data?.txs ?? []), ...(data?.recurring ?? [])]);
   const walletName = (id?: string | null) => trName(wallets.find((w) => w.id === id)?.name ?? 'Tunai');
   const name = (r: Recurring) => r.note || (r.type === 'transfer' ? tr('Pindah dana') : trName(r.category));
   const paidLabel = (r: Recurring) => tr({ expense: 'Sudah dibayar', income: 'Sudah diterima', transfer: 'Sudah dipindah' }[r.type]);
@@ -90,7 +92,7 @@ export default function RecurringScreen() {
     const id = draft.id ?? newId();
     await saveRow('recurring', {
       id, type: draft.type, amount: draft.amount,
-      category: (draft.category === 'Lainnya' && draft.custom.trim()) || draft.category,
+      category: moving ? draft.category : resolveCategory(draft.category, draft.custom, categories(draft.type)),
       note: draft.note.trim() || null, wallet_id: draft.wallet, frequency: draft.frequency, next_date,
       anchor_day: draft.frequency === 'monthly' ? draft.days[0]! : dayOf('monthly', next_date),
       days, to_wallet_id: moving ? draft.to : null, fee: moving ? draft.fee : 0, auto: draft.auto ? 1 : 0,
@@ -145,6 +147,7 @@ export default function RecurringScreen() {
 
   return (
     <Screen title={tr('Transaksi rutin')} back wide>
+      {all.length > 0 && <RoutineOverview list={all} />}
       <Chips options={KINDS.map((k) => ({ ...k, label: count(k.value, k.label) }))} value={tab} onChange={setTab} />
       <Grid>
       {items.map((r) => {
@@ -210,11 +213,8 @@ export default function RecurringScreen() {
             {draft.type !== 'transfer' && (
               <>
                 <T size={12} muted>{tr('Kategori')}</T>
-                <Chips options={toOptions(categories(draft.type))} value={draft.category} onChange={(category) => setDraft({ ...draft, category })} />
+                <CategoryPicker options={categories(draft.type)} value={draft.category} onChange={(category) => setDraft({ ...draft, category })} custom={draft.custom} onCustom={(custom) => setDraft({ ...draft, custom })} />
               </>
-            )}
-            {draft.type !== 'transfer' && draft.category === 'Lainnya' && (
-              <Input label={tr('Kategori lain')} placeholder={tr('Cicilan, Asuransi, Arisan, …')} value={draft.custom} onChangeText={(custom) => setDraft({ ...draft, custom })} maxLength={30} />
             )}
             <T size={12} muted>{draft.type === 'transfer' ? tr('Dari') : tr('Dompet')}</T>
             <Chips options={walletOptions(wallets)} value={draft.wallet} onChange={(wallet) => setDraft({ ...draft, wallet })} />

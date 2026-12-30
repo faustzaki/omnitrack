@@ -1,6 +1,7 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { FlatList, Platform, ScrollView, TextInput, View } from 'react-native';
 import { useFocusEffect, useIsFocused } from '@react-navigation/native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import Animated, { useAnimatedKeyboard, useAnimatedStyle } from 'react-native-reanimated';
 import { useNetInfo } from '@react-native-community/netinfo';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -15,7 +16,8 @@ import { useTheme } from '../../src/constants/theme';
 import { clearChatHistory, getChatHistory, getChatSessions, insertChatMessage, updateChatMessagePreview, type ChatSession } from '../../src/services/localDb';
 import { askOmniAI } from '../../src/services/aiService';
 import { actionPage, planActions, runPlan, type AiAction, type Step } from '../../src/services/aiActions';
-import { loadFinance } from '../../src/services/financeData';
+import { loadFinance, useFinance } from '../../src/services/financeData';
+import { buildPrompts } from '../../src/lib/prompts';
 import { syncRecurringReminders, syncSavingReminders } from '../../src/services/notificationService';
 import { flushToSupabase } from '../../src/services/syncQueue';
 import { confirm } from '../../src/lib/confirm';
@@ -25,8 +27,6 @@ import { buzzError, buzzReply } from '../../src/lib/haptics';
 import { useCompact, useLayout } from '../../src/lib/layout';
 import type { ChatMessage } from '../../src/types';
 import { tr, trName } from '../../src/lib/i18n';
-
-const PROMPTS = ['Pengeluaran terbesarku bulan ini apa?', 'Catat makan siang 25 ribu pakai GoPay', 'Buatkan budget dari pengeluaranku'];
 
 type Proposal = { actions: AiAction[]; steps: Step[] };
 
@@ -68,6 +68,20 @@ export default function AIScreen() {
   const [input, setInput] = useState('');
   const [typing, setTyping] = useState(false);
   const [fresh, setFresh] = useState(''); // id jawaban yang baru datang, bagiannya muncul berurutan
+  const { data } = useFinance();
+  // Contoh pertanyaan berganti tiap kali layar dibuka.
+  const [turn, setTurn] = useState(() => Math.floor(Math.random() * 100));
+  useFocusEffect(useCallback(() => { setTurn((n) => n + 1); }, []));
+  const prompts = buildPrompts(data, turn);
+
+  // "Tanya OmniAI" dari pop up insight: pertanyaannya diisikan, dikirim kalau pengguna setuju.
+  const router = useRouter();
+  const { ask } = useLocalSearchParams<{ ask?: string }>();
+  useEffect(() => {
+    if (!ask) return;
+    setInput(ask);
+    router.setParams({ ask: undefined });
+  }, [ask, router]);
 
   const session = useSettingsStore((s) => s.chatSession);
   const setSession = useSettingsStore((s) => s.setChatSession);
@@ -182,7 +196,7 @@ export default function AIScreen() {
           <T size={28} title>{tr('Mau tanya atau catat apa?')}</T>
           <T muted style={{ marginBottom: 6 }}>{tr('OmniAI bisa membaca datamu dan mengusulkan perubahan. Tidak ada yang tersimpan sebelum kamu setuju.')}</T>
           </Reveal>
-          {PROMPTS.map((p) => tr(p)).map((p, i) => <Reveal key={p} index={i + 1}><Button label={p} variant="outline" disabled={offline} onPress={() => send(p)} /></Reveal>)}
+          {prompts.map((p, i) => <Reveal key={p} index={i + 1}><Button label={p} variant="outline" disabled={offline} onPress={() => send(p)} /></Reveal>)}
         </ScrollView>
       ) : (
         <FlatList

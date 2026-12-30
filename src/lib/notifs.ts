@@ -1,4 +1,5 @@
 import { monthKey, monthSummary } from './finance';
+import { ADJUSTMENT } from './categories';
 import { localDate, parseDate, rupiah } from './format';
 import type { Finance } from '../services/financeData';
 import { tr, trName } from './i18n';
@@ -29,7 +30,7 @@ export function buildNotifs(data: Finance, dailyLimit: number, now = new Date())
     list.push({ id: `budget-${b.category}-${month}-${over ? 'lewat' : 'hampir'}`, kind: 'budget', level: over ? 'danger' : 'warn', title: over ? tr('Budget {0} terlewati', b.category) : tr('Budget {0} hampir habis', b.category), body: tr('{0} dari {1}', rupiah(used), rupiah(b.amount)), path: '/finance/budget', focus: b.id });
   }
 
-  const todaySpent = data.txs.filter((t) => t.type === 'expense' && t.date === today).reduce((s, t) => s + t.amount, 0);
+  const todaySpent = data.txs.filter((t) => t.type === 'expense' && t.date === today && t.category !== ADJUSTMENT).reduce((s, t) => s + t.amount, 0);
   if (dailyLimit > 0 && todaySpent > dailyLimit) {
     list.push({ id: `daily-${today}`, kind: 'daily', level: 'danger', title: tr('Batas harian terlewati'), body: tr('Hari ini {0} dari {1}', rupiah(todaySpent), rupiah(dailyLimit)), path: '/finance/history' });
   }

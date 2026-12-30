@@ -1,8 +1,10 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
+import * as Notifications from 'expo-notifications';
 import { AppState, Linking, View } from 'react-native';
 import { useTheme } from '../../constants/theme';
 import { tr } from '../../lib/i18n';
-import { refreshCapture, useCapture } from '../../services/autoCapture';
+import { recentNotifs, refreshCapture, useCapture, type Seen } from '../../services/autoCapture';
+import { localDate } from '../../lib/format';
 import { useFinance } from '../../services/financeData';
 import { BankApps } from './BankApps';
 import { native } from '../../services/native';
@@ -16,6 +18,7 @@ export function AutoCaptureForm() {
   const { autoCapture, setAutoCapture, autoSave, setAutoSave } = useSettingsStore();
   const { data, reload } = useFinance();
   const allowed = useCapture((s) => s.allowed);
+  const [seen, setSeen] = useState<Seen[] | null>(null); // null: daftar ditutup
 
   useEffect(() => {
     refreshCapture();
@@ -26,6 +29,8 @@ export function AutoCaptureForm() {
   const change = (on: boolean) => {
     setAutoCapture(on);
     refreshCapture();
+    // Supaya OmniTrack boleh memberi tahu saat ada transaksi terdeteksi.
+    if (on) Notifications.requestPermissionsAsync().catch(() => {});
     if (on && !useCapture.getState().allowed) native?.openNotificationAccess();
   };
 
@@ -59,6 +64,22 @@ export function AutoCaptureForm() {
             <Toggle label={tr('Simpan tanpa konfirmasi')} value={autoSave} onChange={setAutoSave} />
           </Row>
           <T muted size={12}>{autoSave ? tr('Transaksi langsung tersimpan saat aplikasi dibuka, asalkan dompetnya sudah ada. Sisanya tetap menunggu di beranda.') : tr('Transaksi menunggu di beranda sampai kamu tekan Simpan.')}</T>
+        </>
+      )}
+      {autoCapture && allowed && (
+        <>
+          <Button label={seen ? tr('Tutup') : tr('Cek notifikasi yang masuk')} variant="outline" onPress={() => setSeen(seen ? null : recentNotifs())} />
+          {seen && <T muted size={12}>{seen.length ? tr('Kalau ada transaksi yang tidak terbaca, salin teksnya supaya aturannya bisa ditambah.') : tr('Belum ada notifikasi bank atau e-wallet yang masuk. Kalau baru saja transaksi, pastikan notifikasi aplikasi banknya menyala.')}</T>}
+          {seen?.map((n, i) => (
+            <View key={i} style={{ gap: 3, padding: 10, borderWidth: 1, borderColor: c.border, borderRadius: Math.min(c.radius, 14) }}>
+              <Row style={{ justifyContent: 'space-between' }}>
+                <T bold size={12} style={{ flex: 1 }}>{n.app} · {localDate(new Date(n.time))}</T>
+                <T bold size={12} color={n.read ? c.green : c.amber}>{n.read ? tr('Terbaca') : tr('Tidak dikenali')}</T>
+              </Row>
+              <T size={12} selectable>{n.title}</T>
+              <T muted size={12} selectable>{n.text}</T>
+            </View>
+          ))}
         </>
       )}
       <View style={{ height: 1, backgroundColor: c.border, marginVertical: 4 }} />
